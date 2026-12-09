@@ -3,7 +3,7 @@ import React from 'react';
 export function Label({ className = '', children, ...props }) {
   return (
     <label
-      className={`text-xs font-bold text-slate-700 tracking-wide select-none ${className}`}
+      className={`text-xs font-medium tracking-wide text-[#B8AFA2] select-none ${className}`}
       {...props}
     >
       {children}

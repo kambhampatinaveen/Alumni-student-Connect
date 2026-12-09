@@ -4,6 +4,6 @@ const adminController = require('../controllers/adminController');
 const { verifyToken, requireAdmin } = require('../middleware/authMiddleware');
 
 router.put('/simulate-inactivity/:id', verifyToken, requireAdmin, adminController.simulateInactivity);
-router.post('/reset-data', adminController.resetData);
+router.post('/reset-data', verifyToken, requireAdmin, adminController.resetData);
 
 module.exports = router;

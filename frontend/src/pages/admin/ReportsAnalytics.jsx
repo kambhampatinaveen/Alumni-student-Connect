@@ -1,168 +1,162 @@
 import React, { useState } from 'react';
+import { CheckCircle2, Download, FileText } from 'lucide-react';
 import Header from '../../components/admin/Header';
-import { 
-  FileText, 
-  Download, 
-  Calendar, 
-  BarChart3, 
-  PieChart, 
-  CheckCircle2, 
-  ArrowUpRight,
-  Filter,
-  Layers,
-  Sparkles
-} from 'lucide-react';
+import { getAlumni, getEvents, getStudents } from '../../api/managementApi';
+import { getOverview } from '../../api/analyticsApi';
 
 export default function ReportsAnalytics({ onBack, onToggleSidebar }) {
-  const [reportType, setReportType] = useState('annual');
   const [downloading, setDownloading] = useState(null);
+  const [notice, setNotice] = useState('');
 
   const reports = [
     {
       id: 'REP-01',
-      title: 'Annual Alumni Engagement & Mentorship Audit (2023-2024)',
-      type: 'Comprehensive PDF',
-      size: '4.8 MB',
-      date: 'Aug 30, 2024',
-      downloads: 142,
-      category: 'Auditing'
+      title: 'Institutional Alumni Directory & Placement Census',
+      category: 'Alumni',
+      fetcher: async () => {
+        const res = await getAlumni();
+        const rows = res.data?.data || [];
+        const headers = 'Name,Email,Phone,Branch,College,Company,Designation,Batch,Status\n';
+        const body = rows
+          .map(
+            (a) =>
+              `"${a.name || ''}","${a.email || ''}","${a.phone || ''}","${a.branch || ''}","${
+                a.college || ''
+              }","${a.company || ''}","${a.designation || a.role || ''}","${a.batch || ''}","${
+                a.status || ''
+              }"`
+          )
+          .join('\n');
+        return { filename: `Alumni_Census_${Date.now()}.csv`, csv: headers + body };
+      },
     },
     {
       id: 'REP-02',
-      title: 'Q3 Department-wise Placement & Referral Conversion Matrix',
-      type: 'Excel Sheet (.xlsx)',
-      size: '1.4 MB',
-      date: 'Sep 01, 2024',
-      downloads: 89,
-      category: 'Placements'
+      title: 'Enrolled Scholar Directory & Standing Report',
+      category: 'Scholars',
+      fetcher: async () => {
+        const res = await getStudents();
+        const rows = res.data?.data || [];
+        const headers = 'Name,Email,RollNumber,Department,Batch,GPA,Status\n';
+        const body = rows
+          .map(
+            (s) =>
+              `"${s.name || ''}","${s.email || ''}","${s.rollNumber || ''}","${
+                s.department || ''
+              }","${s.batch || ''}","${s.gpa || ''}","${s.status || ''}"`
+          )
+          .join('\n');
+        return { filename: `Students_Directory_${Date.now()}.csv`, csv: headers + body };
+      },
     },
     {
       id: 'REP-03',
-      title: 'Global Alumni Geographical Distribution & Company Census',
-      type: 'CSV Dataset',
-      size: '850 KB',
-      date: 'Sep 10, 2024',
-      downloads: 215,
-      category: 'Demographics'
+      title: 'Campus Events & Workshop Participation Summary',
+      category: 'Events',
+      fetcher: async () => {
+        const res = await getEvents();
+        const rows = res.data?.data || [];
+        const headers = 'Title,Type,Mode,Date,Time,Location,Participants,Status\n';
+        const body = rows
+          .map(
+            (e) =>
+              `"${e.title || e.name || ''}","${e.type || ''}","${e.mode || ''}","${
+                e.date ? new Date(e.date).toLocaleDateString() : ''
+              }","${e.time || ''}","${e.location || ''}","${
+                e.participantCount ?? (e.participants?.length || 0)
+              }","${e.status || ''}"`
+          )
+          .join('\n');
+        return { filename: `Events_Participation_${Date.now()}.csv`, csv: headers + body };
+      },
     },
     {
       id: 'REP-04',
-      title: 'Mentorship Track Satisfaction & Feedback Scorecard',
-      type: 'Executive Summary PDF',
-      size: '2.1 MB',
-      date: 'Sep 12, 2024',
-      downloads: 67,
-      category: 'Mentorship'
-    }
+      title: 'Executive NAAC / NIRF Platform Engagement Summary',
+      category: 'Accreditation',
+      fetcher: async () => {
+        const res = await getOverview();
+        const d = res.data || {};
+        const headers = 'Metric,Value\n';
+        const body = [
+          `Total Alumni,${d.totalAlumni || 0}`,
+          `Active Alumni,${d.activeAlumni || 0}`,
+          `Inactive Alumni,${d.inactiveAlumni || 0}`,
+          `Total Students,${d.totalStudents || 0}`,
+          `Active Students,${d.activeStudents || 0}`,
+          `Total Events,${d.totalEvents || 0}`,
+          `Total Mentorships,${d.totalMentorships || 0}`,
+          `Total Referrals,${d.totalReferrals || 0}`,
+        ].join('\n');
+        return { filename: `Executive_Overview_${Date.now()}.csv`, csv: headers + body };
+      },
+    },
   ];
 
-  const handleDownload = (id) => {
-    setDownloading(id);
-    setTimeout(() => {
+  const handleDownload = async (rep) => {
+    try {
+      setDownloading(rep.id);
+      setNotice('');
+      const { filename, csv } = await rep.fetcher();
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      setNotice(`Generated and downloaded ${filename}`);
+    } catch (err) {
+      setNotice(err.response?.data?.error || 'Could not generate CSV export.');
+    } finally {
       setDownloading(null);
-      alert('Report generated and downloaded successfully!');
-    }, 1000);
+    }
   };
 
   return (
-    <div className="flex-1 min-w-0 bg-[#EBF3FA] pb-16 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title="Analytics & Official Reports"
-        subtitle="Export accreditation documents, engagement data matrices, and demographic benchmarks."
+        title="Reports & Institutional Exports"
+        subtitle="Generate live MongoDB CSV datasets for accreditation, placement audits, and analytics"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
       />
 
-      <main className="p-6 lg:p-8 space-y-8 max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-              Platform Data Exports
-            </h1>
-            <p className="text-slate-500 text-xs mt-1 font-medium">
-              Download pre-formatted NIRF, NAAC and internal management audits.
-            </p>
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-5xl mx-auto">
+        {notice && (
+          <div className="p-3.5 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-xs font-medium text-[#9FE2BF] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{notice}</span>
           </div>
+        )}
 
-          <button 
-            onClick={() => alert('Generating customized real-time data export...')}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F4C81] hover:bg-[#0d3d68] text-white text-xs font-bold shadow-md shadow-blue-900/20 transition-all cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            <span>Generate Custom Export</span>
-          </button>
-        </div>
-
-        {/* Summary highlight cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm">
-            <div className="flex items-center justify-between text-[#0F4C81] mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C81]">Accreditation Ready</span>
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            </div>
-            <h3 className="text-lg font-extrabold text-slate-900 mb-1">NAAC / NIRF Data Sync</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">All alumni engagement hours, contributions, and placement metrics are pre-formatted for compliance.</p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm">
-            <div className="flex items-center justify-between text-[#0F4C81] mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C81]">Real-time Telemetry</span>
-              <BarChart3 className="w-4 h-4 text-blue-600" />
-            </div>
-            <h3 className="text-lg font-extrabold text-slate-900 mb-1">Live Query Engine</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">Query over 5,200 alumni records across 14 batches with multi-parameter filtering.</p>
-          </div>
-
-          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm">
-            <div className="flex items-center justify-between text-[#0F4C81] mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C81]">Automated Delivery</span>
-              <Calendar className="w-4 h-4 text-amber-600" />
-            </div>
-            <h3 className="text-lg font-extrabold text-slate-900 mb-1">Weekly Digest Scheduled</h3>
-            <p className="text-xs text-slate-600 leading-relaxed">Dean & HOD executive briefings sent every Monday morning automatically.</p>
-          </div>
-        </div>
-
-        {/* Available Documents List */}
-        <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
-            <h3 className="font-extrabold text-slate-900 text-base">Archived & Pre-Compiled Reports</h3>
-            <span className="text-xs font-medium text-slate-500">Showing all verified platform audits</span>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {reports.map((r) => (
-              <div key={r.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#0F4C81] flex items-center justify-center shrink-0 border border-blue-100 font-bold">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-slate-900 text-sm hover:text-[#0F4C81] transition-colors cursor-pointer">
-                      {r.title}
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1 font-medium">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">{r.category}</span>
-                      <span>{r.type}</span>
-                      <span>•</span>
-                      <span>{r.size}</span>
-                      <span>•</span>
-                      <span>Updated {r.date}</span>
-                    </div>
-                  </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {reports.map((rep) => (
+            <div key={rep.id} className="surface-card p-6 flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-[#C9A46B]/15 text-[#E2C899] border border-[#C9A46B]/25">
+                    {rep.category}
+                  </span>
+                  <span className="font-mono-data text-[11px] text-[#827A6E]">{rep.id}</span>
                 </div>
-
-                <button
-                  onClick={() => handleDownload(r.id)}
-                  disabled={downloading === r.id}
-                  className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-200 transition-all cursor-pointer shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#0F4C81]" />
-                  <span>{downloading === r.id ? 'Preparing…' : 'Download'}</span>
-                </button>
+                <div className="flex items-start gap-3 pt-1">
+                  <FileText className="w-5 h-5 text-[#C9A46B] shrink-0 mt-0.5" />
+                  <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">{rep.title}</h3>
+                </div>
               </div>
-            ))}
-          </div>
+
+              <button
+                type="button"
+                disabled={downloading === rep.id}
+                onClick={() => handleDownload(rep)}
+                className="liquid-glass-btn inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 text-[#E2C899]" />
+                <span>{downloading === rep.id ? 'Generating CSV...' : 'Export Live CSV'}</span>
+              </button>
+            </div>
+          ))}
         </div>
       </main>
     </div>

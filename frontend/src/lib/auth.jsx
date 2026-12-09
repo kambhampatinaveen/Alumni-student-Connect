@@ -100,7 +100,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user,
-      role: role || (user?.role) || 'admin',
+      role: role || user?.role || null,
       token,
       isAuthenticated,
       isLoading,

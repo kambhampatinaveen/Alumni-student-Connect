@@ -1,328 +1,293 @@
 import React, { useState } from 'react';
-import { 
-  Building, 
-  MapPin, 
-  GraduationCap, 
-  Users, 
-  Award, 
-  Star, 
-  MessageSquare, 
-  Search, 
-  Sparkles,
-  DollarSign,
+import {
+  Building2,
   ChevronRight,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Search,
+  Star,
+  Users,
   X,
-  UserCheck,
-  CheckCircle2
 } from 'lucide-react';
 
-export default function AlumniCardsGrid({ alumniList = [], activeFilter = 'activeAlumni', searchQuery = '', onSearchChange }) {
-  const [selectedAlumni, setSelectedAlumni] = useState(null);
+export default function AlumniCardsGrid({
+  alumniList = [],
+  studentList = [],
+  activeFilter = 'activeAlumni',
+  searchQuery = '',
+  onSearchChange,
+}) {
+  const [selectedPerson, setSelectedPerson] = useState(null);
 
-  // Filter title mapping
+  const isStudentFilter = ['totalStudents', 'activeStudents', 'inactiveStudents'].includes(
+    activeFilter
+  );
+
   const filterTitles = {
-    totalAlumni: 'Total Registered Alumni',
-    activeAlumni: 'Active Alumni Members',
-    inactiveAlumni: 'Inactive Alumni (≥15 Days Inactive)',
-    totalStudents: 'Total Enrolled Students',
-    activeStudents: 'Active Students',
-    inactiveStudents: 'Inactive Students',
+    totalAlumni: 'All Registered Alumni',
+    activeAlumni: 'Active Alumni Fellows',
+    inactiveAlumni: 'Dormant Alumni (≥30 Days)',
+    totalStudents: 'All Enrolled Scholars',
+    activeStudents: 'Active Scholars',
+    inactiveStudents: 'Dormant Scholars (≥30 Days)',
     mentors: 'Active Mentors Available',
-    connections: 'Student Connection Profiles',
-    conversations: 'Active Conversation Members',
-    contributions: 'Top Contributing Alumni'
   };
 
-  const filterBadges = {
-    totalAlumni: { bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', label: 'Registered' },
-    activeAlumni: { bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', label: 'Active Now' },
-    inactiveAlumni: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', label: 'Inactive' },
-    totalStudents: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', label: 'Student' },
-    activeStudents: { bg: 'bg-teal-50', text: 'text-teal-700', border: 'border-teal-200', label: 'Active Student' },
-    inactiveStudents: { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', label: 'Inactive Student' },
-    mentors: { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', label: 'Verified Mentor' },
-    connections: { bg: 'bg-pink-50', text: 'text-pink-700', border: 'border-pink-200', label: 'Connected' },
-    conversations: { bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', label: 'In Chat' },
-    contributions: { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', label: 'Contributor' }
+  const badgeStyles = {
+    totalAlumni: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
+    activeAlumni: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+    inactiveAlumni: 'bg-[#D48C46]/15 text-[#F0B475] border-[#D48C46]/30',
+    totalStudents: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
+    activeStudents: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+    inactiveStudents: 'bg-[#C85A5A]/15 text-[#EE8D8D] border-[#C85A5A]/30',
+    mentors: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
   };
 
-  // 1. Filter by Metric Card selection
+  const sourceList = isStudentFilter ? studentList : alumniList;
+
   const filterByMetric = (item) => {
+    const statusUpper = String(item.status || '').toUpperCase();
     switch (activeFilter) {
       case 'activeAlumni':
-        return (item.status || '').toUpperCase() === 'ACTIVE' || item.status === 'Verified';
+      case 'activeStudents':
+        return ['ACTIVE', 'VERIFIED', 'ENROLLED'].includes(statusUpper);
       case 'inactiveAlumni':
-        return (item.status || '').toUpperCase() === 'INACTIVE';
+      case 'inactiveStudents':
+        return statusUpper === 'INACTIVE';
       case 'mentors':
-        return item.availableForMentorship === true;
-      case 'connections':
-        return item.hasStudentConnection === true;
-      case 'conversations':
-        return item.activeConversation === true;
-      case 'totalAlumni':
+        return (
+          item.availableForMentorship !== false &&
+          (item.availability || '').toLowerCase() !== 'unavailable'
+        );
       default:
         return true;
     }
   };
 
-  // 2. Filter by Search Query
-  const filteredAlumni = alumniList.filter(item => {
-    const matchesMetric = filterByMetric(item);
-    if (!matchesMetric) return false;
-
+  const filteredList = sourceList.filter((item) => {
+    if (!filterByMetric(item)) return false;
     if (!searchQuery.trim()) return true;
-
     const q = searchQuery.toLowerCase();
-    const name = (item.name || '').toLowerCase();
-    const company = (item.company || '').toLowerCase();
-    const role = (item.role || item.designation || '').toLowerCase();
-    const branch = (item.branch || item.department || '').toLowerCase();
-    const location = (item.location || '').toLowerCase();
-    const skills = Array.isArray(item.skills) ? item.skills.join(' ').toLowerCase() : '';
-
-    return (
-      name.includes(q) ||
-      company.includes(q) ||
-      role.includes(q) ||
-      branch.includes(q) ||
-      location.includes(q) ||
-      skills.includes(q)
-    );
+    const fields = [
+      item.name,
+      item.email,
+      item.company,
+      item.role,
+      item.designation,
+      item.branch,
+      item.department,
+      item.location,
+      Array.isArray(item.skills) ? item.skills.join(' ') : '',
+    ];
+    return fields.some((f) => String(f || '').toLowerCase().includes(q));
   });
 
-  // Helper for initial avatar color
-  const getAvatarBg = (name = '') => {
-    const char = name.trim().charAt(0).toUpperCase();
-    if (['A', 'E', 'I', 'M', 'Q', 'U'].includes(char)) return 'bg-emerald-100 text-emerald-800';
-    if (['B', 'F', 'J', 'N', 'R', 'V'].includes(char)) return 'bg-blue-100 text-blue-800';
-    if (['C', 'G', 'K', 'O', 'S', 'W'].includes(char)) return 'bg-purple-100 text-purple-800';
-    return 'bg-amber-100 text-amber-800';
-  };
-
-  const badgeInfo = filterBadges[activeFilter] || filterBadges.activeAlumni;
-
   return (
-    <div className="space-y-4">
-      {/* Directory Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs">
+    <section className="space-y-4">
+      <div className="surface-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
-            <Users className="w-4 h-4" />
+          <div className="w-9 h-9 rounded-xl bg-[#1D1A16] border border-[#C9A46B]/25 text-[#C9A46B] flex items-center justify-center shrink-0">
+            {isStudentFilter ? <GraduationCap className="w-4 h-4" /> : <Users className="w-4 h-4" />}
           </div>
           <div>
-            <h3 className="text-sm font-extrabold text-slate-900 tracking-tight">
-              {filterTitles[activeFilter] || 'Alumni Directory'}
+            <h3 className="font-serif-editorial text-lg text-[#F5EFE6]">
+              {filterTitles[activeFilter] || 'Directory'}
             </h3>
-            <p className="text-xs text-slate-500 font-medium">
-              Showing <strong className="text-indigo-600">{filteredAlumni.length}</strong> matching member cards
+            <p className="text-xs text-[#827A6E]">
+              Showing <span className="font-mono-data font-semibold text-[#E2C899]">{filteredList.length}</span>{' '}
+              matching {isStudentFilter ? 'scholar' : 'alumni'} profiles
             </p>
           </div>
         </div>
 
-        {/* Small Search Bar embedded right inside directory header if needed */}
-        <div className="relative min-w-[260px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search name, company, skill..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
-            className="w-full pl-9 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => onSearchChange && onSearchChange('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+        {onSearchChange && (
+          <div className="relative min-w-[240px] max-w-sm">
+            <Search className="w-3.5 h-3.5 text-[#827A6E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder={
+                isStudentFilter
+                  ? 'Filter scholars by name, department...'
+                  : 'Filter alumni by name, company, skill...'
+              }
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full h-9 pl-9 pr-7 rounded-xl border border-[#C9A46B]/20 bg-[#1B1815] text-xs text-[#F5EFE6] placeholder:text-[#6B645A] focus:border-[#C9A46B] focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear filter"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Cards Grid */}
-      {filteredAlumni.length === 0 ? (
-        <div className="p-12 text-center bg-white border border-slate-200/80 rounded-2xl space-y-3">
-          <Users className="w-10 h-10 mx-auto text-slate-300" />
-          <h4 className="text-sm font-bold text-slate-700">No Alumni Found</h4>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            No profiles match "{searchQuery}" under the "{filterTitles[activeFilter]}" filter.
-          </p>
-          <button
-            onClick={() => onSearchChange && onSearchChange('')}
-            className="px-4 py-2 bg-indigo-50 text-indigo-700 rounded-xl text-xs font-bold hover:bg-indigo-100 transition-colors"
-          >
-            Clear Search Filter
-          </button>
+      {filteredList.length === 0 ? (
+        <div className="surface-card p-10 text-center text-xs text-[#827A6E]">
+          No {isStudentFilter ? 'scholar' : 'alumni'} records match the selected telemetry filter.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {filteredAlumni.map((item) => {
-            const initial = (item.name || 'A').trim().charAt(0).toUpperCase();
-            const avatarStyle = getAvatarBg(item.name);
-
-            return (
-              <div
-                key={item.id}
-                className="p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-400 hover:shadow-md transition-all duration-200 flex flex-col justify-between space-y-4 shadow-xs group"
-              >
-                {/* Top Profile Header */}
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      {/* Image or Letter Avatar */}
-                      {item.avatar && item.avatar.includes('http') ? (
-                        <img
-                          src={item.avatar}
-                          alt={item.name}
-                          className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shadow-xs group-hover:scale-105 transition-transform"
-                        />
-                      ) : (
-                        <div className={`w-12 h-12 rounded-2xl ${avatarStyle} font-black text-lg flex items-center justify-center shadow-xs border border-white`}>
-                          {initial}
-                        </div>
-                      )}
-
-                      <div className="space-y-0.5 min-w-0">
-                        <h4 className="font-bold text-slate-900 text-sm tracking-tight truncate group-hover:text-indigo-600 transition-colors">
-                          {item.name}
-                        </h4>
-                        <p className="text-xs font-semibold text-indigo-600 leading-tight truncate">
-                          {item.role || item.designation || 'Alumnus'}
-                        </p>
-                      </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredList.slice(0, 9).map((person, idx) => (
+            <button
+              type="button"
+              key={person._id || person.id || idx}
+              onClick={() => setSelectedPerson(person)}
+              className="surface-card-interactive p-4 text-left flex flex-col justify-between cursor-pointer"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#C9A46B] text-[#0D0C0B] font-serif-editorial text-base font-bold flex items-center justify-center shrink-0">
+                      {(person.name || 'M').charAt(0).toUpperCase()}
                     </div>
-
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeInfo.bg} ${badgeInfo.text} ${badgeInfo.border} shrink-0`}>
-                      {badgeInfo.label}
-                    </span>
-                  </div>
-
-                  {/* Info Tags */}
-                  <div className="space-y-1.5 text-xs text-slate-600 pt-1">
-                    {/* Company */}
-                    <div className="flex items-center gap-2 text-slate-700 font-semibold">
-                      <Building className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{item.company || 'Tech Organization'}</span>
-                    </div>
-
-                    {/* Degree & Year */}
-                    <div className="flex items-center gap-2 text-slate-500">
-                      <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">
-                        B.Tech • {item.branch || 'CSE'} ({item.batch || '2024'})
-                      </span>
-                    </div>
-
-                    {/* Location */}
-                    <div className="flex items-center gap-2 text-slate-500">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{item.location || 'India'}</span>
+                    <div className="min-w-0">
+                      <h4 className="font-serif-editorial text-lg text-[#F5EFE6] truncate leading-snug">
+                        {person.name}
+                      </h4>
+                      <p className="text-xs text-[#827A6E] truncate">
+                        {isStudentFilter
+                          ? `${person.department || 'Campus'} · Batch ${person.batch || '2025'}`
+                          : person.designation || person.role || 'Alumni Fellow'}
+                      </p>
                     </div>
                   </div>
+                  <span
+                    className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${
+                      badgeStyles[activeFilter] || badgeStyles.activeAlumni
+                    }`}
+                  >
+                    {person.status || 'Active'}
+                  </span>
+                </div>
 
-                  {/* Skill Badges */}
-                  {Array.isArray(item.skills) && item.skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-2">
-                      {item.skills.slice(0, 3).map((skill, sIdx) => (
-                        <span
-                          key={sIdx}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold tracking-wide"
-                        >
-                          {skill}
-                        </span>
-                      ))}
-                      {item.skills.length > 3 && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-400 text-[10px] font-bold">
-                          +{item.skills.length - 3}
-                        </span>
-                      )}
+                <div className="space-y-1.5 text-xs text-[#B8AFA2]">
+                  {!isStudentFilter && person.company && (
+                    <div className="flex items-center gap-1.5 truncate">
+                      <Building2 className="w-3.5 h-3.5 text-[#C9A46B] shrink-0" />
+                      <span className="truncate font-medium text-[#F5EFE6]">{person.company}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Mail className="w-3.5 h-3.5 text-[#827A6E] shrink-0" />
+                    <span className="truncate">{person.email}</span>
+                  </div>
+                  {person.location && (
+                    <div className="flex items-center gap-1.5 truncate">
+                      <MapPin className="w-3.5 h-3.5 text-[#827A6E] shrink-0" />
+                      <span className="truncate">{person.location}</span>
                     </div>
                   )}
                 </div>
-
-                {/* Footer Action */}
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500">
-                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                    <span>{item.rating || 4.9}</span>
-                  </div>
-
-                  <button
-                    onClick={() => setSelectedAlumni(item)}
-                    className="py-1.5 px-3 rounded-xl bg-slate-100 hover:bg-indigo-600 hover:text-white text-slate-700 text-xs font-bold transition-all duration-150 flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>View Profile</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
               </div>
-            );
-          })}
+
+              <div className="mt-4 pt-3 border-t border-[#C9A46B]/12 flex items-center justify-between text-[11px] font-medium text-[#E2C899]">
+                <span className="font-mono-data">
+                  {person.branch || person.department || 'General'} ·{' '}
+                  {person.batch || person.graduationYear || 'Cohort'}
+                </span>
+                <span className="inline-flex items-center gap-0.5">
+                  Inspect <ChevronRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            </button>
+          ))}
         </div>
       )}
 
-      {/* Modal Profile Quick Detail */}
-      {selectedAlumni && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3">
+      {selectedPerson && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-md w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className={`w-12 h-12 rounded-2xl ${getAvatarBg(selectedAlumni.name)} font-black text-xl flex items-center justify-center`}>
-                  {(selectedAlumni.name || 'A').charAt(0)}
+                <div className="w-11 h-11 rounded-xl bg-[#C9A46B] text-[#0D0C0B] font-serif-editorial text-lg font-bold flex items-center justify-center">
+                  {(selectedPerson.name || 'M').charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">{selectedAlumni.name}</h3>
-                  <p className="text-xs font-semibold text-indigo-600">{selectedAlumni.role} at {selectedAlumni.company}</p>
+                  <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+                    {selectedPerson.name}
+                  </h3>
+                  <p className="text-xs text-[#827A6E]">
+                    {selectedPerson.designation ||
+                      selectedPerson.role ||
+                      selectedPerson.department ||
+                      'Fellow'}
+                  </p>
                 </div>
               </div>
               <button
-                onClick={() => setSelectedAlumni(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                type="button"
+                onClick={() => setSelectedPerson(null)}
+                className="p-1.5 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] hover:bg-[#1E1B18] cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3 text-xs text-slate-600">
-              <div className="p-3 bg-slate-50 rounded-xl space-y-2">
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-500">Department:</span>
-                  <span className="font-bold text-slate-800">{selectedAlumni.department || selectedAlumni.branch}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-500">College & Batch:</span>
-                  <span className="font-bold text-slate-800">{selectedAlumni.college || 'KIET'} ({selectedAlumni.batch})</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-500">Location:</span>
-                  <span className="font-bold text-slate-800">{selectedAlumni.location}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="font-semibold text-slate-500">Mentorship Sessions:</span>
-                  <span className="font-bold text-emerald-600">{selectedAlumni.mentorshipsCompleted || 12} Completed</span>
-                </div>
+            <dl className="grid grid-cols-2 gap-3 text-xs bg-[#0E0D0B] p-3.5 rounded-xl border border-[#C9A46B]/16">
+              <div>
+                <dt className="text-[10px] uppercase tracking-wider text-[#827A6E]">Email</dt>
+                <dd className="font-medium text-[#F5EFE6] truncate mt-0.5">{selectedPerson.email}</dd>
               </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-wider text-[#827A6E]">Department</dt>
+                <dd className="font-medium text-[#F5EFE6] mt-0.5">
+                  {selectedPerson.branch || selectedPerson.department || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-wider text-[#827A6E]">Batch</dt>
+                <dd className="font-mono-data font-medium text-[#E2C899] mt-0.5">
+                  {selectedPerson.batch || selectedPerson.graduationYear || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[10px] uppercase tracking-wider text-[#827A6E]">
+                  {selectedPerson.company ? 'Organization' : 'GPA'}
+                </dt>
+                <dd className="font-medium text-[#F5EFE6] mt-0.5">
+                  {selectedPerson.company || selectedPerson.gpa || '—'}
+                </dd>
+              </div>
+            </dl>
 
-              {selectedAlumni.bio && (
-                <div>
-                  <h5 className="font-bold text-slate-800 mb-1">About</h5>
-                  <p className="text-slate-600 leading-relaxed bg-indigo-50/50 p-3 rounded-xl border border-indigo-100">
-                    {selectedAlumni.bio}
-                  </p>
-                </div>
-              )}
+            {Array.isArray(selectedPerson.skills) && selectedPerson.skills.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedPerson.skills.map((s) => (
+                  <span
+                    key={s}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1D1A16] border border-[#C9A46B]/22 text-[11px] font-medium text-[#E2C899]"
+                  >
+                    <Star className="w-3 h-3 text-[#C9A46B]" />
+                    {s}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-[#C9A46B]/14">
+              <button
+                type="button"
+                onClick={() => setSelectedPerson(null)}
+                className="liquid-glass-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Close Profile
+              </button>
             </div>
-
-            <button
-              onClick={() => setSelectedAlumni(null)}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors"
-            >
-              Close Details
-            </button>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }

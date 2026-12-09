@@ -23,7 +23,8 @@ async function getStudents(req, res) {
     if (department && department !== 'All') query.department = department;
     if (batch && batch !== 'All') query.batch = batch;
     if (search) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escaped, 'i');
       query.$or = [
         { name: searchRegex },
         { email: searchRegex },

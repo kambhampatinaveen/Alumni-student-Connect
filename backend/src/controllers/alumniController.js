@@ -23,7 +23,8 @@ async function getAlumni(req, res) {
       query.company = company;
     }
     if (search) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escaped, 'i');
       query.$or = [
         { name: searchRegex },
         { email: searchRegex },
@@ -214,6 +215,11 @@ async function updateAlumnus(req, res) {
       if (user) user.batch = rest.batch;
     }
     if (rest.bio !== undefined) alumnus.bio = rest.bio;
+    if (rest.location !== undefined) {
+      alumnus.location = rest.location;
+      if (user) user.location = rest.location;
+    }
+    if (rest.mentorshipDomain !== undefined) alumnus.mentorshipDomain = rest.mentorshipDomain;
     if (rest.availability !== undefined) alumnus.availability = rest.availability;
     if (rest.skills !== undefined) {
       alumnus.skills = Array.isArray(rest.skills)

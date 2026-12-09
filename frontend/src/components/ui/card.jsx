@@ -3,7 +3,7 @@ import React from 'react';
 export function Card({ className = '', children, ...props }) {
   return (
     <div
-      className={`rounded-2xl border border-slate-200/90 bg-white text-slate-900 shadow-sm transition-all ${className}`}
+      className={`rounded-2xl border border-[#C9A46B]/18 bg-[#151311] text-[#F5EFE6] shadow-[0_12px_30px_-18px_rgba(0,0,0,0.85)] ${className}`}
       {...props}
     >
       {children}
@@ -13,7 +13,7 @@ export function Card({ className = '', children, ...props }) {
 
 export function CardHeader({ className = '', children, ...props }) {
   return (
-    <div className={`flex flex-col space-y-1.5 p-6 border-b border-slate-100 ${className}`} {...props}>
+    <div className={`flex flex-col space-y-1 p-5 sm:p-6 border-b border-[#C9A46B]/12 ${className}`} {...props}>
       {children}
     </div>
   );
@@ -21,7 +21,7 @@ export function CardHeader({ className = '', children, ...props }) {
 
 export function CardTitle({ className = '', children, ...props }) {
   return (
-    <h3 className={`text-lg font-bold leading-none tracking-tight text-slate-900 ${className}`} {...props}>
+    <h3 className={`font-serif-editorial text-xl leading-snug text-[#F5EFE6] ${className}`} {...props}>
       {children}
     </h3>
   );
@@ -29,7 +29,7 @@ export function CardTitle({ className = '', children, ...props }) {
 
 export function CardDescription({ className = '', children, ...props }) {
   return (
-    <p className={`text-sm text-slate-500 ${className}`} {...props}>
+    <p className={`text-xs sm:text-sm text-[#B8AFA2] ${className}`} {...props}>
       {children}
     </p>
   );
@@ -37,7 +37,7 @@ export function CardDescription({ className = '', children, ...props }) {
 
 export function CardContent({ className = '', children, ...props }) {
   return (
-    <div className={`p-6 ${className}`} {...props}>
+    <div className={`p-5 sm:p-6 ${className}`} {...props}>
       {children}
     </div>
   );
@@ -45,7 +45,7 @@ export function CardContent({ className = '', children, ...props }) {
 
 export function CardFooter({ className = '', children, ...props }) {
   return (
-    <div className={`flex items-center p-6 pt-0 ${className}`} {...props}>
+    <div className={`flex items-center p-5 sm:p-6 pt-0 ${className}`} {...props}>
       {children}
     </div>
   );

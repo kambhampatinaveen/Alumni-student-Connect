@@ -262,6 +262,7 @@ async function deleteEvent(req, res) {
       }
     }
 
+    await Participation.deleteMany({ eventId: req.params.id });
     await Event.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Event deleted successfully' });
   } catch (err) {

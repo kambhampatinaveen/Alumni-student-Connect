@@ -4,6 +4,7 @@ const referralController = require('../controllers/referralController');
 const { verifyToken } = require('../middleware/authMiddleware');
 
 router.get('/', verifyToken, referralController.getReferrals);
+router.get('/:id', verifyToken, referralController.getReferralById);
 router.post('/', verifyToken, referralController.createReferral);
 router.put('/:id', verifyToken, referralController.updateReferralStatus);
 

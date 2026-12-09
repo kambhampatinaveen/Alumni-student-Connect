@@ -1,17 +1,23 @@
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 
-export default function LoadingSpinner({ message = "Loading platform data...", size = "md" }) {
+export default function LoadingSpinner({
+  message = 'Synchronizing fellowship records...',
+  size = 'md',
+}) {
   const sizeClasses = {
-    sm: "w-5 h-5",
-    md: "w-8 h-8",
-    lg: "w-12 h-12"
+    sm: 'w-5 h-5',
+    md: 'w-7 h-7',
+    lg: 'w-10 h-10',
   };
 
   return (
-    <div className="flex flex-col items-center justify-center p-8 w-full h-48 bg-white rounded-2xl border border-slate-200/90 shadow-xs">
-      <Loader2 className={`${sizeClasses[size]} text-[#0F4C81] animate-spin mb-3`} />
-      <span className="text-xs font-bold text-slate-600">{message}</span>
+    <div className="flex flex-col items-center justify-center p-10 w-full min-h-[190px] bg-[#151311] rounded-2xl border border-[#C9A46B]/16">
+      <Loader2
+        className={`${sizeClasses[size] || sizeClasses.md} text-[#C9A46B] animate-spin mb-3`}
+        aria-hidden="true"
+      />
+      <span className="text-xs font-medium tracking-wide text-[#B8AFA2]">{message}</span>
     </div>
   );
 }

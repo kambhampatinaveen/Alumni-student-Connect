@@ -168,14 +168,11 @@ async function login(req, res) {
       return res.status(401).json({ error: 'Incorrect email or password.' });
     }
 
-    let isMatch = await bcrypt.compare(String(credential), user.passwordHash);
-    
-    // Fallback: If student/alumni uses 1234 default password, authenticate and sync hash
-    if (!isMatch && String(credential) === '1234' && ['student', 'alumni'].includes(user.role.toLowerCase())) {
-      user.passwordHash = await bcrypt.hash('1234', 10);
-      await user.save();
-      isMatch = true;
+    if (String(user.status || '').toUpperCase() === 'BLOCKED') {
+      return res.status(403).json({ error: 'Your account has been suspended. Please contact an administrator.' });
     }
+
+    const isMatch = await bcrypt.compare(String(credential), user.passwordHash);
 
     if (!isMatch) {
       return res.status(401).json({ error: 'Incorrect email or password.' });
@@ -231,7 +228,8 @@ async function updateProfile(req, res) {
 
     const {
       name, phone, company, designation, batch, department,
-      location, bio, about, skills, linkedin, github, avatar
+      location, bio, about, skills, linkedin, github, avatar,
+      availability, mentorshipDomain, engagementPreferences
     } = req.body || {};
 
     if (name) user.name = name.trim();
@@ -252,30 +250,50 @@ async function updateProfile(req, res) {
     }
     if (location !== undefined) user.location = location.trim();
     if (bio !== undefined) user.bio = bio.trim();
-    if (about !== undefined) user.about = about.trim();
-    if (skills !== undefined) user.skills = Array.isArray(skills) ? skills : [];
+    if (about !== undefined) {
+      user.about = about.trim();
+      if (bio === undefined) user.bio = about.trim();
+    }
+    if (skills !== undefined) {
+      user.skills = Array.isArray(skills)
+        ? skills.map(s => String(s).trim()).filter(Boolean)
+        : String(skills).split(',').map(s => s.trim()).filter(Boolean);
+    }
     if (linkedin !== undefined) user.linkedin = linkedin.trim();
     if (github !== undefined) user.github = github.trim();
     if (avatar) user.avatar = avatar;
+    if (availability !== undefined) user.availability = String(availability).trim();
+    if (mentorshipDomain !== undefined) user.mentorshipDomain = String(mentorshipDomain).trim();
+    if (engagementPreferences && typeof engagementPreferences === 'object') {
+      user.engagementPreferences = {
+        ...user.engagementPreferences,
+        ...engagementPreferences
+      };
+    }
 
     await user.save();
 
     // Sync corresponding Alumni or Student doc
     if (user.role === 'alumni') {
-      await Alumni.updateOne(
-        { userId: user._id },
-        {
-          name: user.name,
-          phone: user.phone,
-          company: user.company,
-          designation: user.designation,
-          batch: user.batch,
-          department: user.department,
-          location: user.location,
-          avatar: user.avatar,
-          skills: user.skills
-        }
-      );
+      const openForMentorship = user.engagementPreferences?.openForMentorship !== false;
+      const alumniUpdate = {
+        name: user.name,
+        phone: user.phone,
+        company: user.company,
+        designation: user.designation,
+        role: user.designation || 'Alumni Mentor',
+        batch: user.batch,
+        department: user.department,
+        location: user.location,
+        avatar: user.avatar,
+        skills: user.skills,
+        bio: user.bio || user.about || '',
+        availableForMentorship: openForMentorship,
+        availability: openForMentorship ? (user.availability || 'Available for Mentorship') : 'Unavailable',
+        engagementPreferences: user.engagementPreferences
+      };
+      if (user.mentorshipDomain) alumniUpdate.mentorshipDomain = user.mentorshipDomain;
+      await Alumni.updateOne({ userId: user._id }, alumniUpdate);
     } else if (user.role === 'student') {
       await Student.updateOne(
         { userId: user._id },

@@ -1,19 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { submitReferral } from '../../api/referralApi';
-import { Card, CardContent } from '../../components/ui/card';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { 
-  BriefcaseBusiness, 
-  ArrowLeft, 
-  Building, 
-  Link as LinkIcon, 
-  CheckCircle,
+import {
+  ArrowLeft,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  Link as LinkIcon,
   XCircle,
-  Sparkles
 } from 'lucide-react';
+import Header from '../../components/admin/Header';
+import { submitReferral } from '../../api/referralApi';
 
 export default function SubmitReferral({ onBack, onToggleSidebar }) {
   const navigate = useNavigate();
@@ -21,19 +17,15 @@ export default function SubmitReferral({ onBack, onToggleSidebar }) {
   const [form, setForm] = useState({
     company: '',
     role: '',
-    applicationLink: ''
+    applicationLink: '',
   });
-
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
   const handleGoBack = () => {
-    if (onBack) {
-      onBack();
-    } else {
-      navigate('/referrals');
-    }
+    if (onBack) onBack();
+    else navigate('/referrals');
   };
 
   async function handleSubmit(e) {
@@ -41,25 +33,15 @@ export default function SubmitReferral({ onBack, onToggleSidebar }) {
     setError('');
     setMessage('');
 
-    if (!form.company.trim()) {
-      setError('Please enter the hiring company or organization.');
-      return;
-    }
+    if (!form.company.trim()) return setError('Please enter the hiring company or organization.');
+    if (!form.role.trim()) return setError('Please enter the job title or position.');
+    if (!form.applicationLink.trim()) return setError('Please enter an application URL.');
 
-    if (!form.role.trim()) {
-      setError('Please enter the job title or position.');
-      return;
-    }
-
-    if (!form.applicationLink.trim()) {
-      setError('Please enter the link to apply for the job.');
-      return;
-    }
-
-    const urlPattern = /^https?:\/\/.+/i;
-    if (!urlPattern.test(form.applicationLink.trim())) {
-      setError('Please enter a valid application URL (e.g. https://company.com/careers/job-123).');
-      return;
+    try {
+      const url = new URL(form.applicationLink.trim());
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+    } catch {
+      return setError('Please enter a valid HTTP or HTTPS career link.');
     }
 
     try {
@@ -68,150 +50,144 @@ export default function SubmitReferral({ onBack, onToggleSidebar }) {
         company: form.company.trim(),
         role: form.role.trim(),
         jobTitle: form.role.trim(),
-        applicationLink: form.applicationLink.trim()
+        applicationLink: form.applicationLink.trim(),
       });
 
-      setMessage('Referral posted successfully.');
+      setMessage('Job referral published to the scholar board.');
       setForm({ company: '', role: '', applicationLink: '' });
-      setTimeout(() => {
-        handleGoBack();
-      }, 1200);
+      setTimeout(() => handleGoBack(), 1000);
     } catch (err) {
-      setError(err.response?.data?.error || err.response?.data?.message || 'Could not submit referral. Please try again.');
+      setError(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          'Could not submit referral. Please try again.'
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#EBF3FA] pb-16">
-      {/* Top Breadcrumb Navigation */}
-      <div className="bg-white border-b border-slate-200 shadow-xs px-6 py-4">
-        <div className="max-w-3xl mx-auto flex items-center justify-between">
-          <button
-            type="button"
-            onClick={handleGoBack}
-            className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-[#0F4C81] transition cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Referrals Pipeline
-          </button>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C81] bg-blue-50 px-3 py-1 rounded-full border border-blue-200 flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            Alumni Mentorship Portal
-          </span>
-        </div>
-      </div>
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
+      <Header
+        title="Submit Job Referral"
+        subtitle="Share open engineering, product, or internship roles with campus candidates"
+        onBack={handleGoBack}
+        onToggleSidebar={onToggleSidebar}
+      />
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-8 space-y-6">
-        {/* Page Header */}
-        <div className="space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#0F4C81] text-white flex items-center justify-center shadow-md shadow-blue-900/20 shrink-0">
-              <BriefcaseBusiness className="w-5 h-5 text-amber-300" />
+      <main className="p-4 sm:p-6 lg:p-8 max-w-2xl mx-auto space-y-6">
+        <button
+          type="button"
+          onClick={handleGoBack}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B8AFA2] hover:text-[#E2C899] cursor-pointer"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Referrals Board</span>
+        </button>
+
+        <div className="surface-card p-6 sm:p-8 space-y-5">
+          <div className="flex items-center gap-3 border-b border-[#C9A46B]/14 pb-4">
+            <div className="w-10 h-10 rounded-xl bg-[#1D1A16] border border-[#C9A46B]/28 text-[#C9A46B] flex items-center justify-center">
+              <Briefcase className="w-5 h-5" />
             </div>
-            <span>Post Job Referral</span>
-          </h1>
-          <p className="text-sm font-medium text-slate-600 pl-13">
-            Share an open role or internship referral opportunity directly with all student mentees connected with you.
-          </p>
+            <div>
+              <h2 className="font-serif-editorial text-2xl text-[#F5EFE6]">New Opportunity</h2>
+              <p className="text-xs text-[#827A6E]">
+                Verified alumni attribution helps scholars apply with confidence
+              </p>
+            </div>
+          </div>
+
+          {error && (
+            <div className="p-3.5 rounded-xl bg-[#C85A5A]/12 border border-[#C85A5A]/30 text-xs font-medium text-[#F4B4B4] flex items-center gap-2">
+              <XCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {message && (
+            <div className="p-3.5 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-xs font-medium text-[#9FE2BF] flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{message}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="ref-company"
+                className="block text-xs font-medium text-[#B8AFA2] mb-1.5"
+              >
+                Hiring Company *
+              </label>
+              <div className="relative">
+                <Building2 className="w-4 h-4 text-[#827A6E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="ref-company"
+                  required
+                  value={form.company}
+                  onChange={(e) => setForm({ ...form, company: e.target.value })}
+                  placeholder="e.g. Google, Microsoft, Atlassian"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="ref-role" className="block text-xs font-medium text-[#B8AFA2] mb-1.5">
+                Role / Position Title *
+              </label>
+              <div className="relative">
+                <Briefcase className="w-4 h-4 text-[#827A6E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="ref-role"
+                  required
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  placeholder="e.g. Software Engineer I (2026 Grad)"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="ref-link" className="block text-xs font-medium text-[#B8AFA2] mb-1.5">
+                Direct Application URL *
+              </label>
+              <div className="relative">
+                <LinkIcon className="w-4 h-4 text-[#827A6E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="ref-link"
+                  required
+                  type="url"
+                  value={form.applicationLink}
+                  onChange={(e) => setForm({ ...form, applicationLink: e.target.value })}
+                  placeholder="https://careers.company.com/jobs/12345"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleGoBack}
+                className="px-4 py-2.5 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="liquid-glass-btn px-6 py-2.5 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? 'Publishing...' : 'Publish Referral'}
+              </button>
+            </div>
+          </form>
         </div>
-
-        {/* Feedback Alerts */}
-        {message && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-bold flex items-center gap-3 shadow-xs">
-            <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>{message}</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-sm font-bold flex items-center gap-3 shadow-xs">
-            <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* Main Referral Form Card */}
-        <Card className="border border-slate-200/90 shadow-lg shadow-slate-200/60 bg-white rounded-3xl overflow-hidden">
-          <CardContent className="p-6 sm:p-8">
-            <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Field 1: Hiring Company / Organization */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Hiring Company / Organization <span className="text-rose-600">*</span>
-                </Label>
-                <div className="relative">
-                  <Building className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  <Input
-                    required
-                    placeholder="e.g. Google, Microsoft, Amazon, Infosys, Deloitte"
-                    value={form.company}
-                    onChange={(e) => setForm({ ...form, company: e.target.value })}
-                    className="pl-10 text-xs sm:text-sm font-medium"
-                  />
-                </div>
-              </div>
-
-              {/* Field 2: Job Title / Position */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Job Title / Position <span className="text-rose-600">*</span>
-                </Label>
-                <div className="relative">
-                  <BriefcaseBusiness className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  <Input
-                    required
-                    placeholder="e.g. Software Engineer, Data Analyst Intern, Cloud Architect"
-                    value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value })}
-                    className="pl-10 text-xs sm:text-sm font-medium"
-                  />
-                </div>
-              </div>
-
-              {/* Field 3: Link to Apply for Job */}
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-                  Link to Apply for Job (URL) <span className="text-rose-600">*</span>
-                </Label>
-                <div className="relative">
-                  <LinkIcon className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                  <Input
-                    required
-                    type="url"
-                    placeholder="https://company.com/careers/job-123"
-                    value={form.applicationLink}
-                    onChange={(e) => setForm({ ...form, applicationLink: e.target.value })}
-                    className="pl-10 font-mono text-xs sm:text-sm"
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Direct job application or career portal link for connected students to apply.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-6 border-t border-slate-100">
-                <Button 
-                  type="button" 
-                  variant="outline" 
-                  onClick={handleGoBack}
-                  className="px-5 text-xs font-bold"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={submitting}
-                  className="bg-[#0F4C81] hover:bg-[#0d3d68] text-white font-bold px-7 py-2.5 rounded-xl shadow-md shadow-blue-900/20 text-xs sm:text-sm cursor-pointer disabled:opacity-50"
-                >
-                  {submitting ? 'Posting Referral...' : 'Submit Referral'}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
+      </main>
     </div>
   );
 }

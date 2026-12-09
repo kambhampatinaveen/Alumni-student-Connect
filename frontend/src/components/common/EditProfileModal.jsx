@@ -1,21 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, Save, X } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import api from '../../lib/api';
-import { 
-  X, 
-  User, 
-  Phone, 
-  Mail, 
-  Building, 
-  GraduationCap, 
-  Sparkles, 
-  Save, 
-  CheckCircle2, 
-  AlertCircle 
-} from 'lucide-react';
-import { validatePhoneNumber, sanitizePhoneInput } from '../../lib/validation';
+import { sanitizePhoneInput, validatePhoneNumber } from '../../lib/validation';
 
-export default function EditProfileModal({ isOpen, onClose }) {
+export default function EditProfileModal({ isOpen = true, onClose }) {
   const { user, role, setUser } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
@@ -26,7 +15,7 @@ export default function EditProfileModal({ isOpen, onClose }) {
     designation: '',
     location: '',
     bio: '',
-    skills: ''
+    skills: '',
   });
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -37,13 +26,13 @@ export default function EditProfileModal({ isOpen, onClose }) {
       setFormData({
         name: user.name || '',
         phone: user.phone || '',
-        department: user.department || (role === 'student' ? 'AID' : 'Technology'),
+        department: user.department || (role === 'student' ? 'AID' : 'CSE'),
         batch: user.batch || '',
         company: user.company || '',
         designation: user.designation || user.role || '',
         location: user.location || '',
         bio: user.bio || user.about || '',
-        skills: Array.isArray(user.skills) ? user.skills.join(', ') : (user.skills || '')
+        skills: Array.isArray(user.skills) ? user.skills.join(', ') : user.skills || '',
       });
       setError('');
       setSuccess(false);
@@ -58,21 +47,24 @@ export default function EditProfileModal({ isOpen, onClose }) {
 
     if (formData.phone) {
       const phoneError = validatePhoneNumber(formData.phone);
-      if (phoneError) {
-        setError(phoneError);
-        return;
-      }
+      if (phoneError) return setError(phoneError);
     }
 
-    if (role === 'student' && formData.department && !['AID', 'CSD', 'CSC', 'CSM', 'CAI'].includes(formData.department)) {
-      setError('Please select a valid student department: AID, CSD, CSC, CSM, or CAI.');
-      return;
+    if (
+      role === 'student' &&
+      formData.department &&
+      !['AID', 'CSD', 'CSC', 'CSM', 'CAI'].includes(formData.department)
+    ) {
+      return setError('Student department must be AID, CSD, CSC, CSM, or CAI.');
     }
 
     setSaving(true);
     try {
       const skillsArray = formData.skills
-        ? formData.skills.split(',').map(s => s.trim()).filter(Boolean)
+        ? formData.skills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
         : [];
 
       const payload = {
@@ -84,7 +76,7 @@ export default function EditProfileModal({ isOpen, onClose }) {
         designation: formData.designation.trim(),
         location: formData.location.trim(),
         bio: formData.bio.trim(),
-        skills: skillsArray
+        skills: skillsArray,
       };
 
       const res = await api.put('/auth/profile', payload);
@@ -93,8 +85,8 @@ export default function EditProfileModal({ isOpen, onClose }) {
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
-        onClose();
-      }, 1200);
+        onClose?.();
+      }, 950);
     } catch (err) {
       setError(err.response?.data?.error || err.message || 'Failed to update profile.');
     } finally {
@@ -103,86 +95,73 @@ export default function EditProfileModal({ isOpen, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
-        {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#0F4C81]/10 text-[#0F4C81] flex items-center justify-center">
-              <User className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-extrabold text-slate-900 leading-tight">Edit Profile</h3>
-              <p className="text-xs text-slate-500 font-medium">Update your account details and information</p>
-            </div>
+    <div
+      className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="surface-card max-w-lg w-full p-6 border-[#C9A46B]/30 max-h-[90vh] overflow-y-auto space-y-4">
+        <div className="flex items-center justify-between border-b border-[#C9A46B]/14 pb-3">
+          <div>
+            <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+              Edit Fellowship Profile
+            </h3>
+            <p className="text-xs text-[#827A6E]">Updates persist directly to MongoDB</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-colors"
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] hover:bg-[#1E1B18] cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Modal Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>Profile updated successfully!</span>
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Full Name</label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
-            />
+        {error && (
+          <div className="p-3 rounded-xl bg-[#C85A5A]/12 border border-[#C85A5A]/35 text-xs font-medium text-[#F4B4B4] flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
+        )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Phone Number</label>
+        {success && (
+          <div className="p-3 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-xs font-medium text-[#9FE2BF] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Profile saved successfully.</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Full Name</label>
               <input
-                type="tel"
-                inputMode="numeric"
-                maxLength={10}
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Phone</label>
+              <input
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: sanitizePhoneInput(e.target.value) })}
-                placeholder="Enter 10-digit phone number"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
+                onChange={(e) =>
+                  setFormData({ ...formData, phone: sanitizePhoneInput(e.target.value) })
+                }
+                className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
               />
             </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Email (Read-Only)</label>
-              <input
-                type="text"
-                disabled
-                value={user?.email || ''}
-                className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 text-xs cursor-not-allowed font-medium"
-              />
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Department</label>
+            <div>
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Department</label>
               {role === 'student' ? (
                 <select
                   value={formData.department}
                   onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium cursor-pointer"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                 >
                   <option value="AID">AID</option>
                   <option value="CSD">CSD</option>
@@ -192,89 +171,82 @@ export default function EditProfileModal({ isOpen, onClose }) {
                 </select>
               ) : (
                 <input
-                  type="text"
                   value={formData.department}
                   onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  placeholder="e.g. Engineering"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                 />
               )}
             </div>
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Batch / Year</label>
+
+            <div>
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Batch Year</label>
               <input
-                type="text"
                 value={formData.batch}
                 onChange={(e) => setFormData({ ...formData, batch: e.target.value })}
-                placeholder="2025"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
+                className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs font-mono-data text-[#F5EFE6]"
               />
             </div>
+
+            {role === 'alumni' && (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Company</label>
+                  <input
+                    value={formData.company}
+                    onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                    Designation
+                  </label>
+                  <input
+                    value={formData.designation}
+                    onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                  />
+                </div>
+              </>
+            )}
           </div>
 
-          {role === 'alumni' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Current Company</label>
-                <input
-                  type="text"
-                  value={formData.company}
-                  onChange={(e) => setFormData({ ...formData, company: e.target.value })}
-                  placeholder="Google, Stripe, etc."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Role / Designation</label>
-                <input
-                  type="text"
-                  value={formData.designation}
-                  onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
-                  placeholder="Senior Software Engineer"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              {role === 'alumni' ? 'Skills & Mentorship Expertise (comma separated)' : 'Skills & Interests (comma separated)'}
+          <div>
+            <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+              Skills (comma-separated)
             </label>
             <input
-              type="text"
               value={formData.skills}
               onChange={(e) => setFormData({ ...formData, skills: e.target.value })}
-              placeholder="React, System Design, Machine Learning"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium"
+              placeholder="React, Node.js, System Design"
+              className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">About / Bio</label>
+          <div>
+            <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Bio</label>
             <textarea
               rows={3}
               value={formData.bio}
               onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-              placeholder="A brief background about yourself and your goals..."
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/30 font-medium resize-none"
+              className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
             />
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#C9A46B]/14">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F4C81] hover:bg-[#1E3A8A] text-white text-xs font-bold shadow-md shadow-blue-900/20 transition-all cursor-pointer disabled:opacity-50"
+              className="liquid-glass-btn inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
-              <Save className="w-4 h-4 text-amber-300" />
+              <Save className="w-3.5 h-3.5 text-[#E2C899]" />
               <span>{saving ? 'Saving...' : 'Save Changes'}</span>
             </button>
           </div>

@@ -1,23 +1,17 @@
 import React from 'react';
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
+import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 
-const COLORS = ['#0F4C81', '#0284C7', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899'];
-
-const defaultData = [
-  { industry: 'Technology', count: 920, percentage: 42 },
-  { industry: 'Research', count: 350, percentage: 22 },
-  { industry: 'Healthcare', count: 280, percentage: 18 },
-  { industry: 'Education', count: 210, percentage: 18 }
-];
+const COLORS = ['#C9A46B', '#E2C899', '#4E9F76', '#D48C46', '#9E7843', '#827A6E'];
 
 const CustomTooltip = ({ active, payload }) => {
   if (active && payload && payload.length) {
     const data = payload[0];
     return (
-      <div className="bg-white border border-slate-200 p-3 rounded-xl shadow-xl text-xs">
-        <p className="font-bold text-slate-900 mb-0.5">{data?.name}</p>
-        <p className="text-slate-600">
-          Alumni Count: <span className="font-bold text-[#0F4C81]">{data?.value}</span> ({data?.payload?.percentage ?? 0}%)
+      <div className="bg-[#181512] border border-[#C9A46B]/30 p-3 rounded-xl shadow-xl text-xs">
+        <p className="font-serif-editorial text-sm text-[#F5EFE6] mb-0.5">{data?.name}</p>
+        <p className="text-[#B8AFA2]">
+          Alumni: <span className="font-mono-data font-bold text-[#E2C899]">{data?.value}</span> (
+          {data?.payload?.percentage ?? 0}%)
         </p>
       </div>
     );
@@ -26,48 +20,39 @@ const CustomTooltip = ({ active, payload }) => {
 };
 
 export default function IndustryPieChart({ data = [] }) {
-  const chartData = (Array.isArray(data) && data.length > 0) ? data.filter(d => (d.count || 0) > 0) : [];
+  const chartData = Array.isArray(data) ? data.filter((d) => (d.count || 0) > 0) : [];
 
   return (
-    <div className="p-5 bg-white border border-slate-200/90 rounded-2xl shadow-xs flex flex-col h-full text-slate-900">
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h3 className="text-base font-bold text-slate-900">Alumni by Industry</h3>
-          <p className="text-xs text-slate-500 font-medium">Sector employment distribution</p>
-        </div>
+    <div className="surface-card p-5 flex flex-col h-full">
+      <div className="mb-3">
+        <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">Alumni by Industry</h3>
+        <p className="text-xs text-[#827A6E]">Employment sector distribution</p>
       </div>
 
       <div className="w-full h-64 flex items-center justify-center">
         {chartData.length === 0 ? (
-          <div className="text-center text-slate-400">
-            <p className="text-xs font-semibold text-slate-600">No Industry Data Available</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">Alumni records will dynamically populate this chart</p>
-          </div>
+          <p className="text-xs text-[#827A6E]">No industry placement data yet</p>
         ) : (
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
                 data={chartData}
-                cx="50%"
-                cy="50%"
-                innerRadius={55}
-                outerRadius={85}
-                paddingAngle={4}
                 dataKey="count"
                 nameKey="industry"
+                cx="50%"
+                cy="45%"
+                innerRadius={50}
+                outerRadius={78}
+                paddingAngle={3}
+                stroke="#151311"
+                strokeWidth={2}
               >
-                {chartData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} stroke="#ffffff" strokeWidth={2} />
+                {chartData.map((entry, idx) => (
+                  <Cell key={`ind-${idx}`} fill={COLORS[idx % COLORS.length]} />
                 ))}
               </Pie>
               <Tooltip content={<CustomTooltip />} />
-              <Legend
-                verticalAlign="bottom"
-                height={36}
-                iconType="circle"
-                iconSize={8}
-                formatter={(value) => <span className="text-xs text-slate-600 font-medium ml-1">{value}</span>}
-              />
+              <Legend wrapperStyle={{ fontSize: '11px', color: '#B8AFA2' }} />
             </PieChart>
           </ResponsiveContainer>
         )}

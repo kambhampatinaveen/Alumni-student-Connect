@@ -1,29 +1,15 @@
 import React, { useState } from 'react';
+import { Building2, CheckCircle2, DollarSign, Heart, Search, TrendingUp } from 'lucide-react';
 import Header from '../../components/admin/Header';
-import { 
-  DollarSign, 
-  TrendingUp, 
-  Heart, 
-  Award, 
-  Download, 
-  Plus, 
-  Search, 
-  Filter, 
-  CheckCircle2, 
-  Clock, 
-  Building2,
-  Calendar
-} from 'lucide-react';
 
 export default function Contributions({ onBack, onToggleSidebar }) {
-  const [activeFilter, setActiveFilter] = useState('all');
   const [search, setSearch] = useState('');
 
   const stats = [
-    { label: 'Total Contributions', value: '₹14,25,000', change: '+28.4%', icon: DollarSign, color: 'emerald' },
-    { label: 'Active Donors', value: '184 Alumni', change: '+12.5%', icon: Heart, color: 'rose' },
-    { label: 'Endowment Projects', value: '12 Active', change: '4 Completed', icon: Building2, color: 'blue' },
-    { label: 'Average Contribution', value: '₹7,745', change: '+15.2%', icon: TrendingUp, color: 'amber' },
+    { label: 'Total Endowment', value: '₹14,25,000', change: '+28.4%', icon: DollarSign, accent: '#4E9F76' },
+    { label: 'Active Donors', value: '184 Alumni', change: '+12.5%', icon: Heart, accent: '#C85A5A' },
+    { label: 'Endowment Drives', value: '12 Active', change: '4 Funded', icon: Building2, accent: '#C9A46B' },
+    { label: 'Average Pledge', value: '₹7,745', change: '+15.2%', icon: TrendingUp, accent: '#E2C899' },
   ];
 
   const projects = [
@@ -34,16 +20,14 @@ export default function Contributions({ onBack, onToggleSidebar }) {
       raised: 750000,
       donors: 64,
       category: 'Infrastructure',
-      deadline: 'Oct 31, 2024'
     },
     {
       id: 'PRJ-2',
-      title: 'Merit-Based Need Scholarships 2024',
+      title: 'Merit-Based Scholar Fellowships',
       target: 500000,
       raised: 420000,
       donors: 82,
-      category: 'Student Aid',
-      deadline: 'Nov 15, 2024'
+      category: 'Scholar Aid',
     },
     {
       id: 'PRJ-3',
@@ -51,225 +35,128 @@ export default function Contributions({ onBack, onToggleSidebar }) {
       target: 250000,
       raised: 255000,
       donors: 38,
-      category: 'Events',
-      deadline: 'Funded',
-      completed: true
-    }
+      category: 'Symposia',
+    },
   ];
 
   const donors = [
-    {
-      id: 'DON-01',
-      name: 'Vikram Mehta',
-      batch: '2014',
-      company: 'Microsoft',
-      amount: '₹1,50,000',
-      project: 'AI & Robotics Research Lab Fund',
-      date: 'Sep 12, 2024',
-      status: 'Verified',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150'
-    },
-    {
-      id: 'DON-02',
-      name: 'Ananya Deshmukh',
-      batch: '2017',
-      company: 'Google',
-      amount: '₹75,000',
-      project: 'Merit-Based Need Scholarships 2024',
-      date: 'Sep 10, 2024',
-      status: 'Verified',
-      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150'
-    },
-    {
-      id: 'DON-03',
-      name: 'Rohit Sharma',
-      batch: '2019',
-      company: 'Stripe',
-      amount: '₹50,000',
-      project: 'Annual Hackathon & Innovation Grant',
-      date: 'Sep 05, 2024',
-      status: 'Verified',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150'
-    },
-    {
-      id: 'DON-04',
-      name: 'Dr. Sarah Jenkins',
-      batch: '2018',
-      company: 'McKinsey',
-      amount: '₹1,00,000',
-      project: 'Merit-Based Need Scholarships 2024',
-      date: 'Aug 28, 2024',
-      status: 'Verified',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150'
-    }
+    { id: 'DON-01', name: 'Vikram Mehta', batch: '2014', company: 'Microsoft', amount: '₹1,50,000', project: 'AI & Robotics Research Lab Fund', date: 'Sep 12, 2025' },
+    { id: 'DON-02', name: 'Ananya Deshmukh', batch: '2017', company: 'Google', amount: '₹75,000', project: 'Merit-Based Scholar Fellowships', date: 'Sep 10, 2025' },
+    { id: 'DON-03', name: 'Rohit Sharma', batch: '2019', company: 'Stripe', amount: '₹50,000', project: 'Annual Hackathon & Innovation Grant', date: 'Sep 05, 2025' },
+    { id: 'DON-04', name: 'Sarah Jenkins', batch: '2018', company: 'McKinsey', amount: '₹1,00,000', project: 'Merit-Based Scholar Fellowships', date: 'Aug 28, 2025' },
   ];
 
-  const filteredDonors = donors.filter(d => 
-    d.name.toLowerCase().includes(search.toLowerCase()) ||
-    d.company.toLowerCase().includes(search.toLowerCase()) ||
-    d.project.toLowerCase().includes(search.toLowerCase())
+  const filteredDonors = donors.filter((d) =>
+    [d.name, d.company, d.project].some((v) => v.toLowerCase().includes(search.toLowerCase()))
   );
 
   return (
-    <div className="flex-1 min-w-0 bg-[#f8fafc] pb-12 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title="Alumni Contributions & Endowment"
-        subtitle="Track alumni donations, scholarships, laboratory sponsorships, and endowment drives"
+        title="Contributions & Endowments"
+        subtitle="Track alumni patronage initiatives, lab sponsorships, and merit scholarships"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
       />
 
-      <main className="p-6 lg:p-8 space-y-8 max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Institutional Endowment Overview
-            </h2>
-          </div>
-          <div className="flex items-center gap-3">
-            <button 
-              onClick={() => alert('Exporting financial report CSV...')}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              <span>Export Report</span>
-            </button>
-            <button 
-              onClick={() => alert('New Campaign Modal: Campaign creation is enabled for Administrators.')}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Create Campaign</span>
-            </button>
-          </div>
-        </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((stat, i) => {
-          const Icon = stat.icon;
-          return (
-            <div key={i} className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 backdrop-blur-xl space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-400">{stat.label}</span>
-                <div className="p-2 rounded-xl bg-slate-800 text-slate-300">
-                  <Icon className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-bold text-white tracking-tight">{stat.value}</span>
-                <span className="text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  {stat.change}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Active Campaigns */}
-      <div className="space-y-4">
-        <h2 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
-          <Award className="w-5 h-5 text-blue-400" />
-          Active Endowment Campaigns
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {projects.map(proj => {
-            const percent = Math.min(100, Math.round((proj.raised / proj.target) * 100));
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {stats.map((st) => {
+            const Icon = st.icon;
             return (
-              <div key={proj.id} className="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 flex flex-col justify-between space-y-4">
+              <div key={st.label} className="surface-card p-5 flex items-center justify-between gap-3">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                      {proj.category}
-                    </span>
-                    <span className="text-xs text-slate-400 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {proj.deadline}
-                    </span>
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#827A6E]">
+                    {st.label}
                   </div>
-                  <h3 className="font-semibold text-white text-base leading-snug">{proj.title}</h3>
+                  <div className="font-mono-data text-2xl font-semibold text-[#F5EFE6] mt-1">
+                    {st.value}
+                  </div>
+                  <div className="text-[11px] font-medium text-[#7FD1A6] mt-1">{st.change}</div>
                 </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Raised: <strong className="text-white">₹{(proj.raised/100000).toFixed(2)}L</strong></span>
-                    <span className="text-slate-400">Target: <strong className="text-slate-300">₹{(proj.target/100000).toFixed(2)}L</strong></span>
-                  </div>
-                  <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-                    <div 
-                      className={`h-full rounded-full ${percent >= 100 ? 'bg-emerald-500' : 'bg-gradient-to-r from-blue-500 to-indigo-500'}`}
-                      style={{ width: `${percent}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                    <span>{proj.donors} Alumni Contributors</span>
-                    <span className="font-semibold text-blue-400">{percent}% Funded</span>
-                  </div>
+                <div
+                  className="w-10 h-10 rounded-xl bg-[#1D1A16] border border-[#C9A46B]/22 flex items-center justify-center shrink-0"
+                  style={{ color: st.accent }}
+                >
+                  <Icon className="w-5 h-5" />
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
 
-      {/* Donor Leaderboard Table */}
-      <div className="rounded-2xl bg-slate-900/70 border border-slate-800 overflow-hidden">
-        <div className="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="font-bold text-white text-base">Recent Contributions Ledger</h3>
-            <p className="text-xs text-slate-400">Audited and verified alumni donations for 2024</p>
-          </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-            <input 
-              type="text"
-              placeholder="Search donor or campaign..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 bg-slate-800/80 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {projects.map((p) => {
+            const pct = Math.min(100, Math.round((p.raised / p.target) * 100));
+            return (
+              <div key={p.id} className="surface-card p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-[#C9A46B]/15 text-[#E2C899] border border-[#C9A46B]/25">
+                    {p.category}
+                  </span>
+                  <span className="font-mono-data text-xs font-bold text-[#F5EFE6]">{pct}%</span>
+                </div>
+                <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">{p.title}</h3>
+                <div className="w-full h-2 rounded-full bg-[#1E1B18] overflow-hidden">
+                  <div className="h-full bg-[#C9A46B]" style={{ width: `${pct}%` }} />
+                </div>
+                <div className="flex items-center justify-between text-xs text-[#B8AFA2] font-mono-data">
+                  <span>₹{p.raised.toLocaleString()}</span>
+                  <span>{p.donors} patrons</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-800 bg-slate-950/40 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                <th className="py-3 px-4">Donor Name</th>
-                <th className="py-3 px-4">Company & Batch</th>
-                <th className="py-3 px-4">Allocated Project</th>
-                <th className="py-3 px-4">Amount</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/60 text-xs">
-              {filteredDonors.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-800/40 transition-colors">
-                  <td className="py-3 px-4 flex items-center gap-3">
-                    <img src={d.avatar} alt={d.name} className="w-8 h-8 rounded-full object-cover border border-slate-700" />
-                    <span className="font-semibold text-white">{d.name}</span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-300">
-                    <div>{d.company}</div>
-                    <div className="text-[11px] text-slate-500">Batch of {d.batch}</div>
-                  </td>
-                  <td className="py-3 px-4 text-slate-300 max-w-xs truncate">{d.project}</td>
-                  <td className="py-3 px-4 font-bold text-emerald-400">{d.amount}</td>
-                  <td className="py-3 px-4 text-slate-400">{d.date}</td>
-                  <td className="py-3 px-4">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                      <CheckCircle2 className="w-3 h-3" />
-                      {d.status}
-                    </span>
-                  </td>
+        <div className="surface-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-serif-editorial text-2xl text-[#F5EFE6]">Verified Contributors</h2>
+            <div className="relative min-w-[240px]">
+              <Search className="w-4 h-4 text-[#827A6E] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search contributor or initiative..."
+                className="w-full h-9 pl-9 pr-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#C9A46B]/16 text-[#827A6E] bg-[#191613]">
+                  <th className="py-2.5 px-3 uppercase tracking-wider">Contributor</th>
+                  <th className="py-2.5 px-3 uppercase tracking-wider">Initiative</th>
+                  <th className="py-2.5 px-3 uppercase tracking-wider">Date</th>
+                  <th className="py-2.5 px-3 uppercase tracking-wider text-right">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[#C9A46B]/10">
+                {filteredDonors.map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-3 px-3">
+                      <div className="font-semibold text-[#F5EFE6]">{d.name}</div>
+                      <div className="text-[11px] text-[#827A6E]">
+                        {d.company} · Class of {d.batch}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-[#B8AFA2]">{d.project}</td>
+                    <td className="py-3 px-3 font-mono-data text-[#827A6E]">{d.date}</td>
+                    <td className="py-3 px-3 text-right font-mono-data font-bold text-[#7FD1A6]">
+                      <span className="inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {d.amount}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
       </main>
     </div>
   );

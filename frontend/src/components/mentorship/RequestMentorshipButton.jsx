@@ -1,13 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { GraduationCap, PlusCircle } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Select } from '../ui/select';
 import { Alert, AlertDescription } from '../ui/alert';
-import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogContent, DialogFooter } from '../ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
 import { requestMentorship } from '../../api/mentorshipApi';
 import { getAlumni } from '../../api/alumniApi';
-import { PlusCircle, GraduationCap } from 'lucide-react';
 
 export default function RequestMentorshipButton({ alumniId: initialAlumniId, onSuccess }) {
   const [open, setOpen] = useState(false);
@@ -24,19 +31,21 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
     'Higher Studies',
     'Software Development',
     'Career Guidance',
-    'Entrepreneurship'
+    'Entrepreneurship',
   ];
 
-  // Fetch alumni mentors if not pre-provided
   useEffect(() => {
     if (open && !initialAlumniId) {
       async function loadMentors() {
         try {
           const res = await getAlumni();
           const list = res.data?.data?.items || res.data?.data || [];
-          setAlumniList(Array.isArray(list) ? list : []);
-          if (Array.isArray(list) && list.length > 0 && !selectedAlumniId) {
-            setSelectedAlumniId(list[0].userId?._id || list[0].userId || list[0]._id);
+          const normalized = Array.isArray(list) ? list : [];
+          setAlumniList(normalized);
+          if (normalized.length > 0 && !selectedAlumniId) {
+            setSelectedAlumniId(
+              normalized[0].userId?._id || normalized[0].userId || normalized[0]._id
+            );
           }
         } catch (err) {
           console.error('Failed to load mentors list', err);
@@ -44,7 +53,7 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
       }
       loadMentors();
     }
-  }, [open, initialAlumniId]);
+  }, [open, initialAlumniId, selectedAlumniId]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -52,22 +61,15 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
     setSuccess('');
 
     const targetAlumniId = initialAlumniId || selectedAlumniId;
-    if (!targetAlumniId) {
-      setError('Please select an alumni mentor.');
-      return;
-    }
-
-    if (!goal.trim()) {
-      setError('Please provide your mentorship goal or focus area.');
-      return;
-    }
+    if (!targetAlumniId) return setError('Please select an alumni fellow.');
+    if (!goal.trim()) return setError('Please describe your mentorship goal.');
 
     try {
       setLoading(true);
       await requestMentorship({
         alumniId: targetAlumniId,
         domain,
-        goal: goal.trim()
+        goal: goal.trim(),
       });
       setSuccess('Mentorship request sent successfully!');
       window.dispatchEvent(new CustomEvent('refresh-notifications'));
@@ -75,10 +77,14 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
         setOpen(false);
         setGoal('');
         setSuccess('');
-        if (onSuccess) onSuccess();
-      }, 1000);
+        onSuccess?.();
+      }, 950);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not send mentorship request');
+      setError(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          'Could not send mentorship request.'
+      );
     } finally {
       setLoading(false);
     }
@@ -86,69 +92,61 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
 
   return (
     <div>
-      <Button
+      <button
+        type="button"
         onClick={() => setOpen(true)}
-        className="bg-purple-600 hover:bg-purple-700 flex items-center gap-1.5 text-xs font-semibold"
+        className="liquid-glass-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
       >
-        <PlusCircle className="w-4 h-4" /> Request Mentorship
-      </Button>
+        <PlusCircle className="w-4 h-4 text-[#E2C899]" />
+        <span>Request Mentorship</span>
+      </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <GraduationCap className="w-5 h-5 text-purple-600" />
-            Request 1-on-1 Mentorship
+            <GraduationCap className="w-5 h-5 text-[#C9A46B]" />
+            <span>Request 1-on-1 Mentorship</span>
           </DialogTitle>
           <DialogDescription>
-            Connect with an experienced alumni mentor for career guidance, mock interviews, or domain mastery.
+            Connect with an alumni fellow for structured career guidance and interview preparation.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
           <DialogContent className="space-y-4">
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             {success && (
               <Alert variant="success">
                 <AlertDescription>{success}</AlertDescription>
               </Alert>
             )}
 
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
-            {/* Mentor Dropdown (shown if alumniId not passed directly) */}
             {!initialAlumniId && (
-              <div className="space-y-1.5">
-                <Label>Select Alumni Mentor</Label>
-                {alumniList.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-1">Loading alumni mentors...</p>
-                ) : (
-                  <Select
-                    value={selectedAlumniId}
-                    onChange={(e) => setSelectedAlumniId(e.target.value)}
-                    required
-                  >
-                    {alumniList.map((al) => {
-                      const uId = al.userId?._id || al.userId || al._id;
-                      const name = al.name || al.userId?.name || 'Alumni Mentor';
-                      const role = al.role || al.designation || (al.jobRole ? `${al.jobRole} @ ${al.company || 'Tech'}` : 'Alumni');
-                      return (
-                        <option key={String(uId)} value={String(uId)}>
-                          {name} ({role})
-                        </option>
-                      );
-                    })}
-                  </Select>
-                )}
+              <div>
+                <Label className="mb-1.5 block">Select Alumni Fellow</Label>
+                <Select
+                  value={selectedAlumniId}
+                  onChange={(e) => setSelectedAlumniId(e.target.value)}
+                >
+                  {alumniList.map((a) => {
+                    const val = a.userId?._id || a.userId || a._id;
+                    return (
+                      <option key={val} value={val}>
+                        {a.name} — {a.company || a.department || 'Alumnus'}
+                      </option>
+                    );
+                  })}
+                </Select>
               </div>
             )}
 
-            {/* Mentorship Domain */}
-            <div className="space-y-1.5">
-              <Label>Mentorship Domain</Label>
-              <Select value={domain} onChange={(e) => setDomain(e.target.value)} required>
+            <div>
+              <Label className="mb-1.5 block">Mentorship Track</Label>
+              <Select value={domain} onChange={(e) => setDomain(e.target.value)}>
                 {domains.map((d) => (
                   <option key={d} value={d}>
                     {d}
@@ -157,28 +155,23 @@ export default function RequestMentorshipButton({ alumniId: initialAlumniId, onS
               </Select>
             </div>
 
-            {/* Mentorship Goal */}
-            <div className="space-y-1.5">
-              <Label>Goal / Focus Area</Label>
+            <div>
+              <Label className="mb-1.5 block">Your Goal / Focus Area</Label>
               <Input
-                required
-                placeholder="e.g. Placement preparation and full-stack project code review"
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
+                placeholder="e.g. System design mock interview & resume review"
+                required
               />
             </div>
           </DialogContent>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={loading}
-              className="bg-purple-600 hover:bg-purple-700 font-semibold"
-            >
-              {loading ? 'Sending Request...' : 'Send Request'}
+            <Button type="submit" disabled={loading}>
+              {loading ? 'Sending...' : 'Send Request'}
             </Button>
           </DialogFooter>
         </form>

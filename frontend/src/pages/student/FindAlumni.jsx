@@ -1,512 +1,495 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Box,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  GraduationCap,
+  LayoutGrid,
+  MapPin,
+  Search,
+  Send,
+  Star,
+  X,
+} from 'lucide-react';
 import Header from '../../components/admin/Header';
+import Interactive3DNetwork from '../../components/visualizations/Interactive3DNetwork';
+import LoadingSpinner from '../../components/ui/LoadingSpinner';
 import { getAlumni } from '../../api/managementApi';
 import { requestMentorship } from '../../api/mentorshipApi';
-import { useAuth } from '../../lib/auth';
-import { useNotifications } from '../../context/NotificationContext';
-import { 
-  Search, 
-  MapPin, 
-  Building, 
-  GraduationCap, 
-  CheckCircle2, 
-  Sparkles, 
-  Send, 
-  X, 
-  Briefcase,
-  Star,
-  Users
-} from 'lucide-react';
 
 export default function FindAlumni({ onBack, onToggleSidebar, onNavigateToChat }) {
-  const { user } = useAuth();
-  const { sendMentorshipRequest } = useNotifications();
   const [alumni, setAlumni] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState('grid');
+
   const [search, setSearch] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('all');
   const [selectedCollege, setSelectedCollege] = useState('all');
   const [mentorshipOnly, setMentorshipOnly] = useState(false);
-  const [selectedAlumni, setSelectedAlumni] = useState(null);
+
   const [detailsAlumni, setDetailsAlumni] = useState(null);
-  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
-  const [requestModal, setRequestModal] = useState(null); // 'mentorship' | 'referral'
+  const [selectedAlumni, setSelectedAlumni] = useState(null);
+  const [requestModal, setRequestModal] = useState(null);
   const [requestNote, setRequestNote] = useState('');
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [requestError, setRequestError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  async function loadAlumni() {
-    try {
-      setLoading(true);
-      const res = await getAlumni();
-      const list = res.data?.data || res.data || [];
-      setAlumni(Array.isArray(list) ? list : []);
-    } catch (err) {
-      console.error('Failed to load alumni from server:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
+    const loadAlumni = async () => {
+      try {
+        setLoading(true);
+        const res = await getAlumni();
+        const list = res.data?.data || res.data || [];
+        setAlumni(Array.isArray(list) ? list : []);
+      } catch (err) {
+        console.error('Failed to load alumni directory:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
     loadAlumni();
   }, []);
 
-  const filtered = alumni.filter(alm => {
-    const sTerm = search.toLowerCase();
-    const nameMatch = (alm.name || '').toLowerCase().includes(sTerm);
-    const companyMatch = (alm.company || '').toLowerCase().includes(sTerm);
-    const roleMatch = (alm.role || '').toLowerCase().includes(sTerm);
-    const rollMatch = (alm.rollNumber || '').toLowerCase().includes(sTerm);
-    const skills = Array.isArray(alm.skills) ? alm.skills : [];
-    const skillsMatch = skills.some(s => s.toLowerCase().includes(sTerm));
+  const filtered = useMemo(() => {
+    return alumni.filter((alm) => {
+      const sTerm = search.toLowerCase();
+      const skills = Array.isArray(alm.skills) ? alm.skills.join(' ') : '';
+      const matchesSearch =
+        !search ||
+        [alm.name, alm.company, alm.role, alm.designation, alm.rollNumber, skills].some((v) =>
+          String(v || '').toLowerCase().includes(sTerm)
+        );
+      const matchesBranch =
+        selectedBranch === 'all' ||
+        alm.branch === selectedBranch ||
+        alm.department === selectedBranch;
+      const matchesCollege = selectedCollege === 'all' || alm.college === selectedCollege;
+      const matchesMentorship =
+        !mentorshipOnly ||
+        (alm.availableForMentorship !== false &&
+          (alm.availability || '').toLowerCase() !== 'unavailable');
 
-    const matchesSearch = !search || nameMatch || companyMatch || roleMatch || rollMatch || skillsMatch;
-    const matchesBranch = selectedBranch === 'all' || alm.branch === selectedBranch;
-    const matchesCollege = selectedCollege === 'all' || alm.college === selectedCollege;
-    const matchesMentorship = !mentorshipOnly || Boolean(alm.availableForMentorship);
+      return matchesSearch && matchesBranch && matchesCollege && matchesMentorship;
+    });
+  }, [alumni, search, selectedBranch, selectedCollege, mentorshipOnly]);
 
-    return matchesSearch && matchesBranch && matchesCollege && matchesMentorship;
-  });
+  const constellationData = useMemo(() => {
+    const nodes = [
+      {
+        id: 'mentor-hub',
+        label: 'Fellowship Network',
+        type: 'hub',
+        isCenter: true,
+        badge: `${filtered.length} MATCHES`,
+        meta: 'Click any alumni node to open profile & send request',
+      },
+    ];
+    const edges = [];
+
+    filtered.slice(0, 14).forEach((alm, idx) => {
+      const id = `alm-${alm._id || idx}`;
+      nodes.push({
+        id,
+        label: alm.name || 'Alumnus',
+        type: 'alumni',
+        badge: alm.company || alm.branch || 'FELLOW',
+        meta: `${alm.designation || alm.role || 'Engineer'} · ${alm.company || 'Partner'}`,
+        rawAlumni: alm,
+      });
+      edges.push({ source: 'mentor-hub', target: id });
+    });
+    return { nodes, edges };
+  }, [filtered]);
 
   const handleSendRequest = async (e) => {
     e.preventDefault();
+    if (!selectedAlumni) return;
     setSubmitting(true);
-    
-    try {
-      if (requestModal === 'mentorship') {
-        const alumniId = selectedAlumni.userId?._id || selectedAlumni.userId || selectedAlumni.id || selectedAlumni._id;
-        await requestMentorship({
-          alumniId,
-          goal: requestNote || '1-on-1 Guidance & Placement Advice',
-          domain: selectedAlumni.branch || selectedAlumni.role || selectedAlumni.mentorshipDomain || 'Engineering'
-        });
-      }
+    setRequestError('');
 
-      sendMentorshipRequest({
-        studentName: user?.name || 'Student Mentee',
-        alumniName: selectedAlumni?.name || 'Alumni Mentor',
-        topic: requestModal === 'mentorship' ? '1-on-1 Guidance & Placement Advice' : 'Internal Job Referral',
-        note: requestNote
+    try {
+      const alumniId =
+        selectedAlumni.userId?._id ||
+        selectedAlumni.userId ||
+        selectedAlumni.id ||
+        selectedAlumni._id;
+      await requestMentorship({
+        alumniId,
+        goal:
+          requestNote ||
+          (requestModal === 'referral'
+            ? 'Job Referral & Career Guidance'
+            : '1-on-1 Guidance & Placement Advice'),
+        domain:
+          requestModal === 'referral'
+            ? 'Job Referral Inquiry'
+            : selectedAlumni.mentorshipDomain ||
+              selectedAlumni.branch ||
+              selectedAlumni.role ||
+              'Engineering',
       });
 
+      window.dispatchEvent(new CustomEvent('refresh-notifications'));
       setSentSuccess(true);
       setTimeout(() => {
         setSentSuccess(false);
         setRequestModal(null);
         setSelectedAlumni(null);
         setRequestNote('');
-      }, 1200);
+      }, 1100);
     } catch (err) {
-      alert(err.response?.data?.message || err.response?.data?.error || 'Failed to submit request');
+      setRequestError(
+        err.response?.data?.error || err.response?.data?.message || 'Unable to submit request.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="flex-1 min-w-0 bg-[#EBF3FA] pb-16 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title="Find & Connect with Alumni Mentors"
-        subtitle="Explore verified alumni across departments working at leading technology companies"
+        title="Find Alumni Fellows"
+        subtitle="Filter verified fellows by company, branch, skill, or explore in Three.js 3D mode"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
-        searchQuery={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search by name, company, branch, or skill..."
       />
 
-      <main className="p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-        {/* Search & Filter Controls */}
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input 
-                type="text" 
-                placeholder="Search by name, company (e.g. Google, Microsoft, TCS), branch, or skill..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+        <div className="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-[#827A6E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, company, skill, roll number..."
+              className="w-full h-10 pl-9 pr-8 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] placeholder:text-[#6B645A] focus:border-[#C9A46B] focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
               >
-                <option value="all">All Branches</option>
-                <option value="AID">AID (AI & Data Science)</option>
-                <option value="CSD">CSD (Computer Science & Data)</option>
-                <option value="CAI">CAI (CS & Artificial Intelligence)</option>
-                <option value="CSM">CSM (CS & Machine Learning)</option>
-                <option value="CSE">CSE (Computer Science)</option>
-              </select>
-
-              <select
-                value={selectedCollege}
-                onChange={(e) => setSelectedCollege(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-700 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/50"
-              >
-                <option value="all">All Colleges</option>
-                <option value="KIET">KIET</option>
-                <option value="KIEW">KIEW</option>
-                <option value="KIEK">KIEK</option>
-              </select>
-            </div>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Quick Toggles */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
-            <label className="flex items-center gap-2 text-slate-600 font-medium cursor-pointer">
-              <input 
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs font-medium text-[#F5EFE6] cursor-pointer"
+            >
+              <option value="all">All Branches</option>
+              <option value="AID">AID</option>
+              <option value="CSD">CSD</option>
+              <option value="CAI">CAI</option>
+              <option value="CSM">CSM</option>
+              <option value="Computer Science">Computer Science</option>
+              <option value="CSE">CSE</option>
+            </select>
+
+            <select
+              value={selectedCollege}
+              onChange={(e) => setSelectedCollege(e.target.value)}
+              className="h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs font-medium text-[#F5EFE6] cursor-pointer"
+            >
+              <option value="all">All Campuses</option>
+              <option value="KIET">KIET</option>
+              <option value="KIEW">KIEW</option>
+              <option value="KIEK">KIEK</option>
+            </select>
+
+            <label className="inline-flex items-center gap-2 h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs font-medium text-[#F5EFE6] cursor-pointer">
+              <input
                 type="checkbox"
                 checked={mentorshipOnly}
                 onChange={(e) => setMentorshipOnly(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                className="accent-[#C9A46B]"
               />
-              <span>Open for Mentorship</span>
+              <span>Mentors Only</span>
             </label>
 
-            <span className="text-slate-500">
-              Showing <strong className="text-slate-900">{filtered.length}</strong> verified alumni
-            </span>
+            <div className="inline-flex rounded-xl bg-[#1B1815] p-1 border border-[#C9A46B]/20">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  viewMode === 'grid' ? 'bg-[#C9A46B] text-[#0D0C0B]' : 'text-[#B8AFA2]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Grid</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('3d')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                  viewMode === '3d' ? 'bg-[#C9A46B] text-[#0D0C0B]' : 'text-[#B8AFA2]'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5" />
+                <span>3D Map</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Alumni Cards Grid */}
         {loading ? (
-          <div className="flex justify-center py-20">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-          </div>
+          <LoadingSpinner message="Loading verified alumni directory..." />
+        ) : viewMode === '3d' ? (
+          <Interactive3DNetwork
+            nodes={constellationData.nodes}
+            edges={constellationData.edges}
+            title="3D Alumni Fellowship Constellation"
+            subtitle="Click any alumni node to inspect bio, skills, and request mentorship"
+            height={480}
+            onSelectNode={(node) => {
+              if (node.rawAlumni) setDetailsAlumni(node.rawAlumni);
+            }}
+          />
         ) : filtered.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-2xl border border-dashed border-slate-200 p-6 space-y-3">
-            <Users className="w-10 h-10 text-slate-400 mx-auto" />
-            <h3 className="font-semibold text-slate-800 text-sm">No Alumni Found</h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              No alumni records match your filter criteria or have been created by the administrator yet.
-            </p>
+          <div className="surface-card p-12 text-center text-xs text-[#827A6E]">
+            No alumni profiles match the selected filters.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {filtered.map(alm => {
-              const almId = alm.id || alm._id;
-              const skills = Array.isArray(alm.skills) ? alm.skills : [];
-              const initials = alm.name ? alm.name.charAt(0).toUpperCase() : 'A';
-
-              return (
-                <div 
-                  key={almId}
-                  onClick={() => {
-                    setDetailsAlumni(alm);
-                    setDetailsModalOpen(true);
-                  }}
-                  className="p-5 rounded-2xl bg-white border border-slate-200/80 hover:border-emerald-400 hover:shadow-md transition-all flex flex-col justify-between space-y-4 shadow-xs cursor-pointer group"
-                >
-                  {/* Top header */}
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="relative">
-                          {alm.avatar ? (
-                            <img 
-                              src={alm.avatar} 
-                              alt={alm.name} 
-                              className="w-12 h-12 rounded-full object-cover border border-slate-200" 
-                            />
-                          ) : (
-                            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center text-base border border-emerald-200">
-                              {initials}
-                            </div>
-                          )}
-                          <div className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-white" />
-                        </div>
-                        <div>
-                          <h3 className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors">
-                            {alm.name}
-                          </h3>
-                          <p className="text-xs font-semibold text-emerald-600">{alm.role || 'Alumni Mentor'}</p>
-                          <p className="text-xs text-slate-600 font-medium">{alm.company || 'Tech Leader'}</p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1 text-[11px] font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200/60">
-                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                        <span>{alm.rating || '4.9'}</span>
-                      </div>
-                    </div>
-
-                    {/* Badges & Meta */}
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold flex-wrap">
-                      {alm.branch && (
-                        <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                          {alm.branch}
-                        </span>
-                      )}
-                      {alm.college && (
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                          {alm.college}
-                        </span>
-                      )}
-                      {alm.ctc && (
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono">
-                          {alm.ctc}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Bio */}
-                    {alm.bio && (
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
-                        {alm.bio}
-                      </p>
-                    )}
-
-                    {/* Skills Tags */}
-                    {skills.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {skills.slice(0, 3).map(sk => (
-                          <span key={sk} className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                            {sk}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedAlumni(alm);
-                        setRequestModal('mentorship');
-                      }}
-                      className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Mentorship</span>
-                    </button>
-
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedAlumni(alm);
-                        setRequestModal('referral');
-                      }}
-                      className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5"
-                    >
-                      <Briefcase className="w-3.5 h-3.5 text-slate-600" />
-                      <span>Ask Referral</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* ALUMNI DETAILS MODAL (Part 11) */}
-        {detailsModalOpen && detailsAlumni && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="relative">
-                    {detailsAlumni.avatar ? (
-                      <img 
-                        src={detailsAlumni.avatar} 
-                        alt={detailsAlumni.name} 
-                        className="w-14 h-14 rounded-full object-cover border-2 border-emerald-100 shadow-xs" 
-                      />
-                    ) : (
-                      <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 font-extrabold flex items-center justify-center text-lg border-2 border-emerald-200">
-                        {detailsAlumni.name ? detailsAlumni.name.charAt(0).toUpperCase() : 'A'}
-                      </div>
-                    )}
-                    <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900">{detailsAlumni.name}</h3>
-                    <p className="text-xs font-semibold text-emerald-600">
-                      {detailsAlumni.role || 'Alumni Mentor'}
-                    </p>
-                    <p className="text-xs text-slate-500 font-medium">
-                      {detailsAlumni.company || 'Tech Leader'}
-                    </p>
-                  </div>
-                </div>
-                <button 
-                  onClick={() => { setDetailsModalOpen(false); setDetailsAlumni(null); }}
-                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Profile Details Grid */}
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                  <span className="text-slate-400 font-medium block">Department & Branch</span>
-                  <span className="font-semibold text-slate-800 block">
-                    {detailsAlumni.department || detailsAlumni.branch || 'Computer Science'}
-                  </span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                  <span className="text-slate-400 font-medium block">Graduation Batch</span>
-                  <span className="font-semibold text-slate-800 block">
-                    Class of {detailsAlumni.batch || '2023'}
-                  </span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                  <span className="text-slate-400 font-medium block">College / Campus</span>
-                  <span className="font-semibold text-slate-800 block">
-                    {detailsAlumni.college || 'KIET Group of Institutions'}
-                  </span>
-                </div>
-
-                <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                  <span className="text-slate-400 font-medium block">Availability</span>
-                  <span className="font-semibold text-emerald-700 block">
-                    {detailsAlumni.availableForMentorship !== false ? '● Open for Mentorship' : 'Unavailable'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Mentorship Domain */}
-              {detailsAlumni.mentorshipDomain && (
-                <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-100 space-y-1 text-xs">
-                  <span className="text-emerald-800 font-bold uppercase tracking-wider text-[10px] block">
-                    Mentorship Domain & Expertise
-                  </span>
-                  <p className="font-semibold text-emerald-950">
-                    {detailsAlumni.mentorshipDomain}
-                  </p>
-                </div>
-              )}
-
-              {/* Bio */}
-              {detailsAlumni.bio && (
-                <div className="space-y-1 text-xs">
-                  <span className="text-slate-500 font-semibold block">About / Background</span>
-                  <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    {detailsAlumni.bio}
-                  </p>
-                </div>
-              )}
-
-              {/* Skills */}
-              {Array.isArray(detailsAlumni.skills) && detailsAlumni.skills.length > 0 && (
-                <div className="space-y-1.5 text-xs">
-                  <span className="text-slate-500 font-semibold block">Skills & Core Focus</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {detailsAlumni.skills.map((sk) => (
-                      <span key={sk} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200/80">
-                        {sk}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 text-xs">
-                <button
-                  type="button"
-                  onClick={() => { setDetailsModalOpen(false); setDetailsAlumni(null); }}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 transition cursor-pointer"
-                >
-                  Close
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedAlumni(detailsAlumni);
-                    setRequestModal('referral');
-                    setDetailsModalOpen(false);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition cursor-pointer flex items-center gap-1.5"
-                >
-                  <Briefcase className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Ask Referral</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedAlumni(detailsAlumni);
-                    setRequestModal('mentorship');
-                    setDetailsModalOpen(false);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-sm cursor-pointer flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-200" />
-                  <span>Request Mentorship</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modal for request */}
-        {requestModal && selectedAlumni && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            {filtered.map((alm, idx) => (
+              <article
+                key={alm._id || idx}
+                className="surface-card-interactive p-5 flex flex-col justify-between"
+              >
                 <div>
-                  <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider block">
-                    Request {requestModal === 'mentorship' ? '1-on-1 Mentorship' : 'Internal Job Referral'}
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900">{selectedAlumni.name}</h3>
-                  <p className="text-xs text-slate-500">{selectedAlumni.role} at {selectedAlumni.company}</p>
-                </div>
-                <button 
-                  onClick={() => { setRequestModal(null); setSelectedAlumni(null); }}
-                  className="p-1 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {sentSuccess ? (
-                <div className="p-4 rounded-xl bg-emerald-50 text-emerald-700 text-center space-y-1 font-bold text-xs">
-                  <CheckCircle2 className="w-6 h-6 mx-auto text-emerald-600" />
-                  <p>Request Dispatched to {selectedAlumni.name}!</p>
-                </div>
-              ) : (
-                <form onSubmit={handleSendRequest} className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">
-                      Your Mentorship Focus / Query Note *
-                    </label>
-                    <textarea 
-                      rows={4}
-                      required
-                      placeholder={`Hi ${selectedAlumni.name}, I am a student interested in your work at ${selectedAlumni.company}. Would love 20 minutes to discuss placement guidance...`}
-                      value={requestNote}
-                      onChange={(e) => setRequestNote(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#C9A46B] text-[#0D0C0B] font-serif-editorial text-lg font-bold flex items-center justify-center shrink-0">
+                        {(alm.name || 'A').charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-serif-editorial text-lg text-[#F5EFE6] truncate">
+                          {alm.name}
+                        </h3>
+                        <p className="text-xs text-[#827A6E] truncate">
+                          {alm.designation || alm.role || 'Alumni Fellow'}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono-data text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1D1A16] border border-[#C9A46B]/22 text-[#E2C899] shrink-0">
+                      {alm.branch || alm.department || 'CSE'}
+                    </span>
                   </div>
 
+                  <div className="space-y-1.5 text-xs text-[#B8AFA2] mb-4">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="w-3.5 h-3.5 text-[#C9A46B] shrink-0" />
+                      <span className="font-medium text-[#F5EFE6]">{alm.company || 'Partner Tech'}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <GraduationCap className="w-3.5 h-3.5 text-[#4E9F76] shrink-0" />
+                      <span>
+                        {alm.college || 'KIET'} · Batch {alm.batch || alm.graduationYear || 'Alumni'}
+                      </span>
+                    </div>
+                    {alm.location && (
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-[#827A6E] shrink-0" />
+                        <span>{alm.location}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {Array.isArray(alm.skills) && alm.skills.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-4">
+                      {alm.skills.slice(0, 3).map((s) => (
+                        <span
+                          key={s}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#1B1815] border border-[#C9A46B]/18 text-[11px] font-medium text-[#E2C899]"
+                        >
+                          <Star className="w-3 h-3 text-[#C9A46B]" />
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[#C9A46B]/12">
                   <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-all shadow-sm"
+                    type="button"
+                    onClick={() => setDetailsAlumni(alm)}
+                    className="py-2 px-3 rounded-xl border border-[#C9A46B]/24 bg-[#181512] hover:border-[#C9A46B]/45 text-xs font-medium text-[#F5EFE6] cursor-pointer"
                   >
-                    {submitting ? 'Submitting Request...' : 'Send Request'}
+                    View Profile
                   </button>
-                </form>
-              )}
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAlumni(alm);
+                      setRequestModal('mentorship');
+                      setRequestNote('');
+                      setRequestError('');
+                    }}
+                    className="liquid-glass-btn py-2 px-3 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Connect
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </main>
+
+      {detailsAlumni && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-lg w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-serif-editorial text-2xl text-[#F5EFE6]">{detailsAlumni.name}</h3>
+                <p className="text-xs text-[#C9A46B]">
+                  {detailsAlumni.designation || detailsAlumni.role} at{' '}
+                  {detailsAlumni.company || 'Organization'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailsAlumni(null)}
+                className="p-1.5 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-[#B8AFA2] leading-relaxed">
+              {detailsAlumni.bio ||
+                detailsAlumni.about ||
+                `Verified ${detailsAlumni.branch || 'engineering'} fellow advising scholars on ${
+                  detailsAlumni.mentorshipDomain || 'career growth and placement readiness'
+                }.`}
+            </p>
+
+            <div className="flex flex-wrap gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailsAlumni;
+                  setDetailsAlumni(null);
+                  setSelectedAlumni(target);
+                  setRequestModal('mentorship');
+                }}
+                className="liquid-glass-btn flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Request Mentorship
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = detailsAlumni;
+                  setDetailsAlumni(null);
+                  setSelectedAlumni(target);
+                  setRequestModal('referral');
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-[#C9A46B]/28 bg-[#1B1815] hover:border-[#C9A46B] text-[#E2C899] text-xs font-semibold cursor-pointer"
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>Inquire Referral</span>
+              </button>
+              {onNavigateToChat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailsAlumni(null);
+                    onNavigateToChat();
+                  }}
+                  className="py-2.5 px-4 rounded-xl border border-[#C9A46B]/22 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+                >
+                  Open Chat
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {requestModal && selectedAlumni && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-md w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+                {requestModal === 'referral' ? 'Referral Inquiry' : 'Request Mentorship'} —{' '}
+                {selectedAlumni.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setRequestModal(null)}
+                className="p-1 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {sentSuccess ? (
+              <div className="p-4 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-[#9FE2BF] text-xs font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Request sent to {selectedAlumni.name}!</span>
+              </div>
+            ) : (
+              <form onSubmit={handleSendRequest} className="space-y-4">
+                {requestError && (
+                  <p className="text-xs text-[#F4B4B4] bg-[#C85A5A]/12 border border-[#C85A5A]/30 p-2.5 rounded-xl">
+                    {requestError}
+                  </p>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1.5">
+                    Your Goal / Message
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={requestNote}
+                    onChange={(e) => setRequestNote(e.target.value)}
+                    placeholder="Introduce your background, target role, and what guidance you seek..."
+                    className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRequestModal(null)}
+                    className="px-4 py-2 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="liquid-glass-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5 text-[#E2C899]" />
+                    <span>{submitting ? 'Sending...' : 'Send Request'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

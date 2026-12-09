@@ -58,6 +58,19 @@ async function getReferrals(req, res) {
   }
 }
 
+async function getReferralById(req, res) {
+  try {
+    const referral = await Referral.findById(req.params.id)
+      .populate('alumniId', 'name email company designation avatar')
+      .populate('studentId', 'name email phone rollNumber department batch avatar')
+      .populate('applications.studentId', 'name email phone rollNumber department batch avatar');
+    if (!referral) return res.status(404).json({ error: 'Referral not found' });
+    res.json({ success: true, data: referral });
+  } catch (err) {
+    res.status(400).json({ error: 'Invalid referral ID' });
+  }
+}
+
 async function createReferral(req, res) {
   if (req.user.role !== 'alumni' && req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Only alumni or admin can submit job referrals.' });
@@ -239,6 +252,7 @@ async function updateReferralStatus(req, res) {
 
 module.exports = {
   getReferrals,
+  getReferralById,
   createReferral,
   updateReferralStatus
 };

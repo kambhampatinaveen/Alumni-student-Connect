@@ -102,7 +102,7 @@ async function syncUsersAndPasswords() {
           batch: '2025',
           avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(acc.name)}&background=10b981&color=fff&size=150`
         });
-      } else {
+      } else if (!user.passwordHash) {
         user.passwordHash = defaultPasswordHash;
         await user.save();
       }

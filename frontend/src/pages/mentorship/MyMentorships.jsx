@@ -1,91 +1,81 @@
 import React, { useEffect, useState } from 'react';
-import Header from '../../components/admin/Header';
-import { getMentorships, updateMentorship, addMentorshipSession } from '../../api/mentorshipApi';
-import { getMentorClasses, createMentorClass } from '../../api/mentorClassApi';
-import { Card, CardContent } from '../../components/ui/card';
-import { Badge, statusClass } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Textarea } from '../../components/ui/textarea';
-import { Dialog, DialogHeader, DialogTitle, DialogDescription, DialogContent, DialogFooter } from '../../components/ui/dialog';
-import { Alert, AlertDescription } from '../../components/ui/alert';
-import { useAuth } from '../../lib/auth';
 import {
-  GraduationCap, Calendar, Clock, BookOpen, CheckCircle,
-  XCircle, PlusCircle, Star, Sparkles, Video, Users, Search,
-  Shield, CheckSquare, Square, ArrowLeft, ArrowRight, ExternalLink,
-  User, Mail, Target
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  MessageSquare,
+  PlusCircle,
+  Search,
+  Users,
+  Video,
+  X,
+  XCircle,
 } from 'lucide-react';
+import Header from '../../components/admin/Header';
+import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import ErrorAlert from '../../components/ui/ErrorAlert';
 import { DatePicker, formatYYYYMMDD } from '../../components/ui/calendar';
 import RequestMentorshipButton from '../../components/mentorship/RequestMentorshipButton';
+import { useAuth } from '../../lib/auth';
+import { addMentorshipSession, getMentorships, updateMentorship } from '../../api/mentorshipApi';
+import { createMentorClass, getMentorClasses } from '../../api/mentorClassApi';
 
-function isSessionCompleted(sessionDateInput) {
-  if (!sessionDateInput) return false;
-  const sessionDate = new Date(sessionDateInput);
-  if (isNaN(sessionDate.getTime())) return false;
-  const now = new Date();
+const STATUS_STYLE = {
+  requested: 'bg-[#D48C46]/15 text-[#F0B475] border-[#D48C46]/30',
+  pending: 'bg-[#D48C46]/15 text-[#F0B475] border-[#D48C46]/30',
+  active: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+  accepted: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+  completed: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
+  rejected: 'bg-[#C85A5A]/15 text-[#EE8D8D] border-[#C85A5A]/30',
+};
 
-  const isMidnight =
-    (sessionDate.getUTCHours() === 0 && sessionDate.getUTCMinutes() === 0 && sessionDate.getUTCSeconds() === 0) ||
-    (sessionDate.getHours() === 0 && sessionDate.getMinutes() === 0 && sessionDate.getSeconds() === 0);
-
-  if (isMidnight) {
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const sessionDayStart = new Date(sessionDate.getFullYear(), sessionDate.getMonth(), sessionDate.getDate());
-    return sessionDayStart < todayStart;
-  }
-  return sessionDate < now;
-}
-
-function formatDisplayDate(dateInput) {
-  if (!dateInput) return '';
-  const d = new Date(dateInput);
-  return isNaN(d.getTime()) ? String(dateInput) : d.toLocaleDateString();
+function formatDisplayDate(val) {
+  if (!val) return '';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleDateString();
 }
 
 export default function MyMentorships({ onBack, onToggleSidebar }) {
-  const { user } = useAuth();
-  const [mainTab, setMainTab] = useState('1on1'); // '1on1' or 'classes'
+  const { user, role } = useAuth();
+  const activeRole = role || user?.role || 'student';
 
-  // 1-to-1 Mentorship State
+  const [mainTab, setMainTab] = useState('1on1');
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCard, setSelectedCard] = useState(null); // When set, renders the Detail View (Screenshot 2 structure)
+  const [selectedCard, setSelectedCard] = useState(null);
 
-  // Mentor Classes State
   const [mentorClasses, setMentorClasses] = useState([]);
   const [classesLoading, setClassesLoading] = useState(false);
-  const [classesError, setClassesError] = useState('');
   const [classModalOpen, setClassModalOpen] = useState(false);
+  const [classSaving, setClassSaving] = useState(false);
+  const [classModalError, setClassModalError] = useState('');
   const [classForm, setClassForm] = useState({
     title: '',
     description: '',
     date: formatYYYYMMDD(),
     time: '10:00 AM',
     meetingLink: '',
-    targetType: 'all', // 'all' or 'select'
-    selectedStudents: []
+    targetType: 'all',
+    selectedStudents: [],
   });
-  const [classSaving, setClassSaving] = useState(false);
-  const [classModalError, setClassModalError] = useState('');
 
-  // Session Logging Modal State (Alumni only)
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [sessionSaving, setSessionSaving] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const [sessionForm, setSessionForm] = useState({
     date: formatYYYYMMDD(),
     time: '10:00 AM',
     topic: '',
     notes: '',
-    meetingLink: ''
+    meetingLink: '',
   });
-  const [sessionSaving, setSessionSaving] = useState(false);
-  const [sessionError, setSessionError] = useState('');
 
-  // Completion & Feedback Modal State
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [completeSaving, setCompleteSaving] = useState(false);
@@ -95,7 +85,7 @@ export default function MyMentorships({ onBack, onToggleSidebar }) {
       setLoading(true);
       setError('');
       const r = await getMentorships();
-      const fetched = r.data.data || [];
+      const fetched = r.data?.data || [];
       setItems(fetched);
       setSelectedCard((prev) => {
         if (!prev) return null;
@@ -103,7 +93,7 @@ export default function MyMentorships({ onBack, onToggleSidebar }) {
         return fetched.find((m) => (m.id || m._id) === prevId) || null;
       });
     } catch (e) {
-      setError(e.response?.data?.message || 'Could not load mentorships');
+      setError(e.response?.data?.error || 'Could not load mentorships.');
     } finally {
       setLoading(false);
     }
@@ -112,11 +102,10 @@ export default function MyMentorships({ onBack, onToggleSidebar }) {
   async function loadMentorClasses() {
     try {
       setClassesLoading(true);
-      setClassesError('');
       const r = await getMentorClasses();
-      setMentorClasses(r.data.data || []);
-    } catch (e) {
-      setClassesError(e.response?.data?.message || 'Could not load mentor classes');
+      setMentorClasses(r.data?.data || []);
+    } catch {
+      // ignore empty classes
     } finally {
       setClassesLoading(false);
     }
@@ -133,183 +122,85 @@ export default function MyMentorships({ onBack, onToggleSidebar }) {
       window.dispatchEvent(new CustomEvent('refresh-notifications'));
       await loadMentorships();
     } catch (e) {
-      alert(e.response?.data?.message || 'Failed to update mentorship status');
+      setError(e.response?.data?.error || 'Failed to update mentorship status.');
     }
   }
 
-  // Open Log Session Dialog (Alumni only)
-  const handleOpenSessionModal = (mentorship) => {
-    setSelectedCard(mentorship);
-    setSessionForm({
-      date: formatYYYYMMDD(),
-      time: '10:00 AM',
-      topic: '',
-      notes: '',
-      meetingLink: ''
-    });
-    setSessionError('');
-    setSessionModalOpen(true);
-  };
-
-  // Submit Logged Session
   const handleSaveSession = async (e) => {
     e.preventDefault();
     setSessionError('');
-    if (!sessionForm.topic.trim()) {
-      setSessionError('Session topic is required.');
-      return;
+    if (!sessionForm.topic.trim()) return setSessionError('Session topic is required.');
+    if (sessionForm.date < formatYYYYMMDD()) {
+      return setSessionError('Meeting date cannot be in the past.');
     }
-
-    const todayStr = formatYYYYMMDD();
-    if (sessionForm.date < todayStr) {
-      setSessionError('Meeting date cannot be in the past. Please select today or a future date.');
-      return;
-    }
-
-    if (!sessionForm.meetingLink?.trim()) {
-      setSessionError('Meeting link is required.');
-      return;
-    }
-
     try {
-      const url = new URL(sessionForm.meetingLink.trim());
-      if (!['http:', 'https:'].includes(url.protocol)) {
-        throw new Error();
-      }
-    } catch (err) {
-      setSessionError('Please enter a valid meeting URL (e.g. https://meet.google.com/abc-defg-hij)');
-      return;
+      const u = new URL(sessionForm.meetingLink.trim());
+      if (!['http:', 'https:'].includes(u.protocol)) throw new Error();
+    } catch {
+      return setSessionError('Please enter a valid HTTP or HTTPS meeting URL.');
     }
 
     try {
       setSessionSaving(true);
-      const mId = selectedCard.id || selectedCard._id;
-      await addMentorshipSession(mId, sessionForm);
+      await addMentorshipSession(selectedCard.id || selectedCard._id, sessionForm);
       window.dispatchEvent(new CustomEvent('refresh-notifications'));
       setSessionModalOpen(false);
       await loadMentorships();
     } catch (err) {
-      setSessionError(err.response?.data?.message || 'Failed to save session');
+      setSessionError(err.response?.data?.error || 'Failed to log session.');
     } finally {
       setSessionSaving(false);
     }
   };
 
-  // Open Complete & Feedback Dialog
-  const handleOpenCompleteModal = (mentorship) => {
-    setSelectedCard(mentorship);
-    setFeedbackText(mentorship.feedback || '');
-    setCompleteModalOpen(true);
-  };
-
-  // Submit Completion & Feedback
   const handleCompleteMentorship = async (e) => {
     e.preventDefault();
     try {
       setCompleteSaving(true);
-      const mId = selectedCard.id || selectedCard._id;
-      await updateMentorship(mId, {
+      await updateMentorship(selectedCard.id || selectedCard._id, {
         status: 'completed',
-        feedback: feedbackText
+        feedback: feedbackText,
       });
       window.dispatchEvent(new CustomEvent('refresh-notifications'));
       setCompleteModalOpen(false);
       await loadMentorships();
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to complete mentorship');
+      setError(err.response?.data?.error || 'Failed to complete mentorship.');
     } finally {
       setCompleteSaving(false);
     }
   };
 
-  // Mentor Class Handlers
-  const handleOpenClassModal = () => {
-    setClassForm({
-      title: '',
-      description: '',
-      date: formatYYYYMMDD(),
-      time: '10:00 AM',
-      meetingLink: '',
-      targetType: 'all',
-      selectedStudents: []
-    });
-    setClassModalError('');
-    setClassModalOpen(true);
-  };
-
-  // Accepted mentees for this alumni
   const acceptedMentees = items
-    .filter((m) => m.status === 'active')
+    .filter((m) => ['active', 'accepted'].includes(String(m.status || '').toLowerCase()))
     .map((m) => ({
       id: m.studentId?._id || m.studentId?.id || m.studentId,
-      name: m.studentId?.name || 'Student',
-      email: m.studentId?.email || '',
-      department: m.studentId?.department || ''
+      name: m.studentId?.name || 'Scholar',
+      department: m.studentId?.department || '',
     }))
-    .filter((v, i, a) => a.findIndex((t) => t.id === v.id) === i); // unique
-
-  const toggleStudentSelection = (studentId) => {
-    setClassForm((prev) => {
-      const exists = prev.selectedStudents.includes(studentId);
-      return {
-        ...prev,
-        selectedStudents: exists
-          ? prev.selectedStudents.filter((id) => id !== studentId)
-          : [...prev.selectedStudents, studentId]
-      };
-    });
-  };
-
-  const selectAllStudents = () => {
-    setClassForm((prev) => ({
-      ...prev,
-      selectedStudents: acceptedMentees.map((s) => s.id)
-    }));
-  };
-
-  const clearAllStudents = () => {
-    setClassForm((prev) => ({
-      ...prev,
-      selectedStudents: []
-    }));
-  };
+    .filter((v, i, a) => v.id && a.findIndex((t) => t.id === v.id) === i);
 
   const handleSaveMentorClass = async (e) => {
     e.preventDefault();
     setClassModalError('');
-
-    if (!classForm.title.trim()) {
-      setClassModalError('Class title is required.');
-      return;
-    }
-    if (!classForm.meetingLink.trim()) {
-      setClassModalError('Meeting link is required.');
-      return;
-    }
-
+    if (!classForm.title.trim()) return setClassModalError('Class title is required.');
     try {
-      const url = new URL(classForm.meetingLink.trim());
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
-    } catch (err) {
-      setClassModalError('Please enter a valid meeting URL (e.g. https://meet.google.com/abc-xyz)');
-      return;
+      const u = new URL(classForm.meetingLink.trim());
+      if (!['http:', 'https:'].includes(u.protocol)) throw new Error();
+    } catch {
+      return setClassModalError('Enter a valid HTTP/HTTPS meeting link.');
     }
 
-    let targetStudentIds = [];
-    let targetStudentNames = [];
+    const targetStudentIds =
+      classForm.targetType === 'all'
+        ? acceptedMentees.map((s) => s.id)
+        : classForm.selectedStudents;
+    const targetStudentNames = acceptedMentees
+      .filter((s) => targetStudentIds.includes(s.id))
+      .map((s) => s.name);
 
-    if (classForm.targetType === 'all') {
-      targetStudentIds = acceptedMentees.map((s) => s.id);
-      targetStudentNames = acceptedMentees.map((s) => s.name);
-    } else {
-      if (classForm.selectedStudents.length === 0) {
-        setClassModalError('Please select at least one student or choose "All Accepted Students".');
-        return;
-      }
-      targetStudentIds = classForm.selectedStudents;
-      targetStudentNames = acceptedMentees
-        .filter((s) => classForm.selectedStudents.includes(s.id))
-        .map((s) => s.name);
+    if (classForm.targetType === 'select' && targetStudentIds.length === 0) {
+      return setClassModalError('Select at least one scholar.');
     }
 
     try {
@@ -322,1078 +213,705 @@ export default function MyMentorships({ onBack, onToggleSidebar }) {
         meetingLink: classForm.meetingLink.trim(),
         targetType: classForm.targetType,
         studentIds: targetStudentIds,
-        studentNames: targetStudentNames
+        studentNames: targetStudentNames,
       });
       setClassModalOpen(false);
       await loadMentorClasses();
     } catch (err) {
-      setClassModalError(err.response?.data?.message || 'Failed to create mentor class');
+      setClassModalError(err.response?.data?.error || 'Could not schedule mentor class.');
     } finally {
       setClassSaving(false);
     }
   };
 
-  // Helper getters
-  const getPartnerName = (m) => {
-    if (!m) return '';
-    if (user?.role === 'student') {
-      return (
-        m.alumniId?.name ||
-        m.alumni?.name ||
-        m.alumniId?.user?.name ||
-        m.alumni?.user?.name ||
-        m.alumniId?.userId?.name ||
-        m.alumni?.userId?.name ||
-        m.mentor?.name ||
-        'Unknown Alumni'
-      );
-    }
-    if (user?.role === 'alumni') {
-      return (
-        m.studentId?.name ||
-        m.student?.name ||
-        m.studentId?.user?.name ||
-        m.student?.user?.name ||
-        m.studentId?.userId?.name ||
-        m.student?.userId?.name ||
-        m.mentee?.name ||
-        'Unknown Student'
-      );
-    }
-    const aName =
-      m.alumniId?.name ||
-      m.alumni?.name ||
-      m.alumniId?.user?.name ||
-      m.alumni?.user?.name ||
-      m.alumniId?.userId?.name ||
-      m.alumni?.userId?.name ||
-      m.mentor?.name ||
-      'Unknown Alumni';
-    const sName =
-      m.studentId?.name ||
-      m.student?.name ||
-      m.studentId?.user?.name ||
-      m.student?.user?.name ||
-      m.studentId?.userId?.name ||
-      m.student?.userId?.name ||
-      m.mentee?.name ||
-      'Unknown Student';
-    return `${aName} & ${sName}`;
-  };
-
-  const getPartnerEmail = (m) => {
-    if (!m) return '';
-    if (user?.role === 'student') {
-      return m.alumniId?.email || m.alumni?.email || m.alumniId?.user?.email || m.alumni?.user?.email || '';
-    }
-    if (user?.role === 'alumni') {
-      return m.studentId?.email || m.student?.email || m.studentId?.user?.email || m.student?.user?.email || '';
-    }
-    return `${m.alumniId?.email || m.alumni?.email || ''} | ${m.studentId?.email || m.student?.email || ''}`;
-  };
-
-  // Filtering 1-to-1 items
   const filteredItems = items.filter((m) => {
-    if (activeTab !== 'all') {
-      if (activeTab === 'requested') {
-        if (m.status !== 'requested' && m.status !== 'pending') return false;
-      } else if (m.status !== activeTab) {
-        return false;
-      }
-    }
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const sName = (m.studentId?.name || m.student?.name || m.studentId?.user?.name || '').toLowerCase();
-    const aName = (m.alumniId?.name || m.alumni?.name || m.alumniId?.user?.name || '').toLowerCase();
-    const domain = (m.alumniId?.department || m.studentId?.department || m.domain || '').toLowerCase();
-    return sName.includes(term) || aName.includes(term) || domain.includes(term);
+    const st = String(m.status || 'requested').toLowerCase();
+    const tabMatch =
+      activeTab === 'all' ||
+      st === activeTab ||
+      (activeTab === 'active' && st === 'accepted') ||
+      (activeTab === 'requested' && st === 'pending');
+
+    const q = searchTerm.toLowerCase();
+    const searchMatch =
+      !q ||
+      [m.domain, m.goal, m.studentId?.name, m.alumniId?.name, m.alumni?.name].some((v) =>
+        String(v || '').toLowerCase().includes(q)
+      );
+    return tabMatch && searchMatch;
   });
 
   return (
-    <div className="flex-1 min-w-0 bg-[#EBF3FA] pb-16 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title="Mentorships & Classes"
-        subtitle="Manage 1-to-1 mentorship relationships, schedule sessions, and host group mentor classes"
+        title="Mentorships & Group Classes"
+        subtitle="Manage 1-on-1 guidance tracks, log session notes, and host group clinics"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
+        onRefresh={() => {
+          loadMentorships();
+          loadMentorClasses();
+        }}
+        isRefreshing={loading || classesLoading}
       />
 
-      <main className="p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-        {/* Top-Level Section Switch Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-          <div className="flex items-center gap-3">
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl bg-[#151311] p-1 border border-[#C9A46B]/18">
             <button
+              type="button"
               onClick={() => {
                 setMainTab('1on1');
                 setSelectedCard(null);
               }}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl font-bold text-sm transition-all shadow-sm ${
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
                 mainTab === '1on1'
-                  ? 'bg-[#0F4C81] text-white shadow-[#0F4C81]/20'
-                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  ? 'bg-[#C9A46B] text-[#0D0C0B]'
+                  : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
               }`}
             >
-              <GraduationCap className="w-4 h-4 text-amber-300" />
-              {user?.role === 'admin' ? '1-to-1 Mentorship Monitoring' : '1-to-1 Mentorships'}
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>1-on-1 Mentorships ({items.length})</span>
             </button>
-
             <button
-              onClick={() => {
-                setMainTab('classes');
-                setSelectedCard(null);
-              }}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl font-bold text-sm transition-all shadow-sm ${
+              type="button"
+              onClick={() => setMainTab('classes')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
                 mainTab === 'classes'
-                  ? 'bg-[#0F4C81] text-white shadow-[#0F4C81]/20'
-                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                  ? 'bg-[#C9A46B] text-[#0D0C0B]'
+                  : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
               }`}
             >
-              <Users className="w-4 h-4 text-amber-300" />
-              {user?.role === 'alumni'
-                ? 'Mentor Classes'
-                : user?.role === 'student'
-                ? 'My Mentor Classes'
-                : 'Mentor Classes Monitoring'}
+              <Users className="w-3.5 h-3.5" />
+              <span>Mentor Classes ({mentorClasses.length})</span>
             </button>
           </div>
 
-          {/* Action on Header right */}
-          {mainTab === '1on1' && user?.role === 'student' && !selectedCard && (
-            <RequestMentorshipButton onSuccess={loadMentorships} />
-          )}
-
-          {mainTab === 'classes' && user?.role === 'alumni' && (
-            <Button
-              onClick={handleOpenClassModal}
-              className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white flex items-center gap-2 shadow-sm font-semibold text-xs rounded-xl px-4 py-2.5"
-            >
-              <PlusCircle className="w-4 h-4 text-amber-300" />
-              Create Mentor Class
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            {activeRole === 'student' && (
+              <RequestMentorshipButton onSuccess={() => loadMentorships()} />
+            )}
+            {activeRole === 'alumni' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setClassForm({
+                    title: '',
+                    description: '',
+                    date: formatYYYYMMDD(),
+                    time: '10:00 AM',
+                    meetingLink: '',
+                    targetType: 'all',
+                    selectedStudents: [],
+                  });
+                  setClassModalError('');
+                  setClassModalOpen(true);
+                }}
+                className="liquid-glass-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                <PlusCircle className="w-4 h-4 text-[#E2C899]" />
+                <span>Schedule Class</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* ======================================================== */}
-        {/* SECTION 1: 1-TO-1 MENTORSHIPS                            */}
-        {/* ======================================================== */}
-        {mainTab === '1on1' && (
-          <div className="space-y-6">
-            {error && (
-              <Alert variant="destructive" className="rounded-2xl">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+        {mainTab === '1on1' ? (
+          selectedCard ? (
+            <div className="space-y-5">
+              <button
+                type="button"
+                onClick={() => setSelectedCard(null)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B8AFA2] hover:text-[#E2C899] cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to all mentorships</span>
+              </button>
 
-            {/* IF A CARD IS SELECTED: RENDER DETAIL VIEW (Screenshot 2 Spec) */}
-            {selectedCard ? (
-              <div className="space-y-6">
-                {/* Back Button */}
-                <div className="flex items-center justify-between">
-                  <button
-                    onClick={() => setSelectedCard(null)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold transition shadow-sm"
-                  >
-                    <ArrowLeft className="w-4 h-4 text-[#0F4C81]" /> Back to All Mentorships
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <Badge className={`${statusClass(selectedCard.status)} uppercase tracking-wider text-xs px-3 py-1 font-bold`}>
-                      {selectedCard.status}
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* Relationship Summary Card */}
-                <Card className="border-slate-200/90 shadow-sm rounded-2xl bg-white overflow-hidden">
-                  <div className="p-6 bg-gradient-to-r from-slate-50 to-blue-50/40 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-14 h-14 rounded-2xl bg-[#0F4C81] text-amber-300 flex items-center justify-center font-black text-xl shadow-md">
-                        {user?.role === 'admin'
-                          ? (selectedCard.alumniId?.name ? selectedCard.alumniId.name.charAt(0).toUpperCase() : 'M')
-                          : getPartnerName(selectedCard).charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        {user?.role === 'admin' ? (
-                          <div className="space-y-1">
-                            <div className="text-base font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
-                              <span className="text-[#0F4C81]">
-                                {selectedCard.alumniId?.name || selectedCard.alumni?.name || selectedCard.alumniId?.user?.name || selectedCard.alumni?.user?.name || 'Unknown Alumni'}
-                              </span>
-                              <span className="text-slate-400 font-normal">── 1-to-1 Mentorship ──</span>
-                              <span className="text-emerald-700">
-                                {selectedCard.studentId?.name || selectedCard.student?.name || selectedCard.studentId?.user?.name || selectedCard.student?.user?.name || 'Unknown Student'}
-                              </span>
-                            </div>
-                            <div className="text-xs text-slate-500">
-                              {selectedCard.alumniId?.email || selectedCard.alumni?.email} • {selectedCard.studentId?.email || selectedCard.student?.email}
-                            </div>
-                          </div>
-                        ) : (
-                          <div>
-                            <div className="flex items-center gap-2.5">
-                              <h2 className="font-extrabold text-slate-900 text-lg">
-                                {getPartnerName(selectedCard)}
-                              </h2>
-                              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#0F4C81]/10 text-[#0F4C81] font-bold border border-[#0F4C81]/20">
-                                {user?.role === 'student'
-                                  ? (selectedCard.alumniId?.department || selectedCard.domain || 'General Mentorship')
-                                  : (selectedCard.studentId?.department || selectedCard.domain || 'General Mentorship')}
-                              </span>
-                            </div>
-                            {getPartnerEmail(selectedCard) && (
-                              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                                <Mail className="w-3.5 h-3.5 text-slate-400" /> {getPartnerEmail(selectedCard)}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Alumni / Student Actions */}
-                    {user?.role !== 'admin' && (
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        {/* Alumni requested options */}
-                        {user?.role === 'alumni' && (selectedCard.status === 'requested' || selectedCard.status === 'pending') && (
-                          <>
-                            <Button
-                              onClick={() => changeStatus(selectedCard.id || selectedCard._id, 'active')}
-                              className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm"
-                            >
-                              <CheckCircle className="w-4 h-4" /> Accept Mentorship
-                            </Button>
-                            <Button
-                              onClick={() => changeStatus(selectedCard.id || selectedCard._id, 'rejected')}
-                              className="flex items-center gap-1.5 text-xs bg-red-600 hover:bg-red-700 text-white rounded-xl shadow-sm"
-                            >
-                              <XCircle className="w-4 h-4" /> Decline
-                            </Button>
-                          </>
-                        )}
-
-                        {/* Alumni active options: Log Session & Complete */}
-                        {user?.role === 'alumni' && selectedCard.status === 'active' && (
-                          <>
-                            <Button
-                              onClick={() => handleOpenSessionModal(selectedCard)}
-                              className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white flex items-center gap-1.5 text-xs rounded-xl shadow-sm font-bold"
-                            >
-                              <PlusCircle className="w-4 h-4 text-amber-300" /> Log Session
-                            </Button>
-                            <Button
-                              onClick={() => handleOpenCompleteModal(selectedCard)}
-                              className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 text-xs rounded-xl shadow-sm font-semibold"
-                            >
-                              <CheckCircle className="w-4 h-4" /> Complete Mentorship
-                            </Button>
-                          </>
-                        )}
-
-                        {/* Student feedback if completed */}
-                        {user?.role === 'student' && selectedCard.status === 'completed' && !selectedCard.feedback && (
-                          <Button
-                            onClick={() => handleOpenCompleteModal(selectedCard)}
-                            className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white flex items-center gap-1.5 text-xs rounded-xl shadow-sm font-semibold"
-                          >
-                            <Star className="w-4 h-4 text-amber-300" /> Share Feedback
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  <CardContent className="p-6 space-y-4">
-                    {/* Goal Section */}
-                    <div className="rounded-2xl bg-blue-50/50 p-4 border border-blue-100">
-                      <span className="text-xs uppercase font-extrabold tracking-wider text-[#0F4C81] flex items-center gap-1.5">
-                        <Target className="w-4 h-4 text-amber-500" /> Mentorship Goal & Focus
-                      </span>
-                      <p className="text-sm font-medium text-slate-800 mt-1.5 leading-relaxed">
-                        {selectedCard.goal || 'Professional mentorship and career guidance.'}
-                      </p>
-                    </div>
-
-                    {/* Feedback if available */}
-                    {selectedCard.feedback && (
-                      <div className="rounded-2xl bg-amber-50/50 p-4 border border-amber-200/70">
-                        <span className="text-xs uppercase font-extrabold tracking-wider text-amber-800 flex items-center gap-1.5">
-                          <Star className="w-4 h-4 text-amber-500" /> Mentorship Reflection & Feedback
-                        </span>
-                        <p className="text-sm italic text-slate-700 mt-1.5 leading-relaxed">
-                          "{selectedCard.feedback}"
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* SESSIONS SECTION */}
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-200/80 pb-3">
-                    <div className="flex items-center gap-2">
-                      <BookOpen className="w-5 h-5 text-[#0F4C81]" />
-                      <h3 className="font-extrabold text-slate-900 text-base">
-                        Meeting Sessions ({selectedCard.sessions?.length || 0})
-                      </h3>
-                    </div>
-
-                    {user?.role === 'alumni' && selectedCard.status === 'active' && (
-                      <Button
-                        onClick={() => handleOpenSessionModal(selectedCard)}
-                        className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white flex items-center gap-1.5 text-xs rounded-xl shadow-sm font-semibold"
-                      >
-                        <PlusCircle className="w-4 h-4 text-amber-300" /> Log Session
-                      </Button>
-                    )}
-                  </div>
-
-                  {(!selectedCard.sessions || selectedCard.sessions.length === 0) ? (
-                    <Card className="text-center py-12 border-dashed border-slate-300 rounded-2xl bg-white">
-                      <CardContent className="space-y-3">
-                        <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto text-[#0F4C81]">
-                          <BookOpen className="w-6 h-6" />
-                        </div>
-                        <h4 className="font-bold text-slate-800 text-sm">No Sessions Logged Yet</h4>
-                        <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                          {user?.role === 'alumni' && selectedCard.status === 'active'
-                            ? 'Click "+ Log Session" above to schedule your first meeting with this mentee.'
-                            : 'Logged sessions and meeting details will appear here once scheduled.'}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  ) : (
-                    <div className="space-y-6">
-                      {/* Upcoming Sessions */}
-                      {(() => {
-                        const upcoming = (selectedCard.sessions || []).filter(
-                          (s) => !isSessionCompleted(s.date) && s.status !== 'completed'
-                        );
-                        if (upcoming.length === 0) return null;
-                        return (
-                          <div className="space-y-3">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-[#0F4C81] flex items-center gap-1.5">
-                              <Clock className="w-4 h-4 text-amber-500" /> Upcoming / Active Sessions ({upcoming.length})
-                            </div>
-                            <div className="space-y-3">
-                              {upcoming.map((sess, idx) => (
-                                <div
-                                  key={sess.id || idx}
-                                  className="p-4 rounded-2xl bg-white border border-blue-100 shadow-sm hover:border-blue-300 transition space-y-2.5"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2.5">
-                                      <span className="w-6 h-6 rounded-full bg-[#0F4C81]/10 text-[#0F4C81] font-bold text-xs flex items-center justify-center">
-                                        {idx + 1}
-                                      </span>
-                                      <span className="font-bold text-slate-900 text-sm">{sess.topic}</span>
-                                      <span className="text-[10px] uppercase font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
-                                        Upcoming
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200/60">
-                                      <Calendar className="w-3.5 h-3.5 text-[#0F4C81]" />
-                                      <span>{formatDisplayDate(sess.date)}</span>
-                                      {sess.time && <span>at {sess.time}</span>}
-                                    </div>
-                                  </div>
-
-                                  {sess.notes && (
-                                    <p className="text-xs text-slate-600 leading-relaxed pl-8">
-                                      {sess.notes}
-                                    </p>
-                                  )}
-
-                                  {user?.role !== 'admin' && sess.meetingLink && (
-                                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 pl-8">
-                                      <span className="text-slate-400 truncate max-w-xs sm:max-w-md text-xs">
-                                        {sess.meetingLink}
-                                      </span>
-                                      <a
-                                        href={sess.meetingLink}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F4C81] hover:bg-[#1E3A8A] text-white font-bold text-xs shadow-sm shadow-[#0F4C81]/20 transition active:scale-95"
-                                      >
-                                        <Video className="w-3.5 h-3.5 text-amber-300" />
-                                        Join Meeting
-                                      </a>
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* Completed Sessions */}
-                      {(() => {
-                        const completed = (selectedCard.sessions || []).filter(
-                          (s) => isSessionCompleted(s.date) || s.status === 'completed'
-                        );
-                        if (completed.length === 0) return null;
-                        return (
-                          <div className="space-y-3">
-                            <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                              <CheckCircle className="w-4 h-4 text-emerald-600" /> Past / Completed Sessions ({completed.length})
-                            </div>
-                            <div className="space-y-3">
-                              {completed.map((sess, idx) => (
-                                <div
-                                  key={sess.id || idx}
-                                  className="p-4 rounded-2xl bg-white/70 border border-slate-200 shadow-sm space-y-2.5"
-                                >
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2.5">
-                                      <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 font-bold text-xs flex items-center justify-center">
-                                        {idx + 1}
-                                      </span>
-                                      <span className="font-bold text-slate-700 text-sm">{sess.topic}</span>
-                                      <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                        Completed
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-2 text-xs text-slate-500">
-                                      <Calendar className="w-3.5 h-3.5" />
-                                      <span>{formatDisplayDate(sess.date)}</span>
-                                    </div>
-                                  </div>
-
-                                  {sess.notes && (
-                                    <p className="text-xs text-slate-600 leading-relaxed pl-8">
-                                      {sess.notes}
-                                    </p>
-                                  )}
-
-                                  {user?.role !== 'admin' && (
-                                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-slate-400 text-xs pl-8">
-                                      <span className="truncate max-w-xs">{sess.meetingLink || 'No link recorded'}</span>
-                                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 font-semibold text-xs border border-slate-200 select-none">
-                                        ✓ Session Completed
-                                      </span>
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* MASTER RELATIONSHIP CARDS LIST (Screenshot 2 Spec: 1 Relationship = 1 Card) */
-              <div className="space-y-6">
-                {/* Filter and Search Bar */}
-                <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-                  {/* Status Filter Pills */}
-                  <div className="flex flex-wrap gap-2 p-1.5 bg-white rounded-2xl border border-slate-200 shadow-sm w-full md:w-fit">
-                    {[
-                      { key: 'all', label: `All (${items.length})` },
-                      { key: 'active', label: `Active (${items.filter((m) => m.status === 'active').length})` },
-                      { key: 'requested', label: `Requested (${items.filter((m) => m.status === 'requested' || m.status === 'pending').length})` },
-                      { key: 'completed', label: `Completed (${items.filter((m) => m.status === 'completed').length})` },
-                      { key: 'rejected', label: `Declined (${items.filter((m) => m.status === 'rejected').length})` }
-                    ].map((tab) => (
-                      <button
-                        key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                          activeTab === tab.key
-                            ? 'bg-[#0F4C81] text-white shadow-sm'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Search by Name */}
-                  <div className="relative w-full md:w-80">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      placeholder="Search by student or mentor name..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full bg-white border border-slate-200 text-slate-800 text-xs rounded-2xl pl-10 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F4C81] placeholder-slate-400 shadow-sm"
-                    />
-                  </div>
-                </div>
-
-                {/* Mentorship Relationship Cards Grid */}
-                {loading ? (
-                  <div className="flex justify-center py-20">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0F4C81]"></div>
-                  </div>
-                ) : filteredItems.length === 0 ? (
-                  <Card className="text-center py-16 border-dashed border-slate-300 rounded-2xl bg-white">
-                    <CardContent className="space-y-3">
-                      <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto text-[#0F4C81]">
-                        <GraduationCap className="w-6 h-6" />
-                      </div>
-                      <h3 className="font-bold text-slate-800 text-base">No mentorship relationships found</h3>
-                      <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                        {user?.role === 'student'
-                          ? 'Discover experienced alumni mentors and send a mentorship request to get started!'
-                          : 'Mentorship records and student pairings will appear here.'}
-                      </p>
-                      {user?.role === 'student' && (
-                        <div className="pt-2">
-                          <RequestMentorshipButton onSuccess={loadMentorships} />
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {filteredItems.map((m) => {
-                      const mId = m.id || m._id;
-                      const partnerName = getPartnerName(m);
-                      const partnerEmail = getPartnerEmail(m);
-                      const sessions = m.sessions || [];
-
-                      return (
-                        <Card
-                          key={mId}
-                          onClick={() => setSelectedCard(m)}
-                          className="border-slate-200/90 shadow-sm rounded-2xl bg-white overflow-hidden hover:shadow-md hover:border-[#0F4C81]/40 transition-all cursor-pointer flex flex-col justify-between"
-                        >
-                          <div className="p-5 space-y-4">
-                            {/* Card Header: Partner avatar, name, domain, and status */}
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-12 h-12 rounded-2xl bg-[#0F4C81] text-amber-300 flex items-center justify-center font-black text-lg shadow-sm flex-shrink-0">
-                                  {user?.role === 'admin'
-                                    ? (m.alumniId?.name ? m.alumniId.name.charAt(0).toUpperCase() : 'M')
-                                    : partnerName.charAt(0).toUpperCase()}
-                                </div>
-                                <div className="min-w-0">
-                                  {user?.role === 'admin' ? (
-                                    <div>
-                                      <h4 className="font-extrabold text-slate-900 text-sm truncate">
-                                        {m.alumniId?.name || m.alumni?.name || m.alumniId?.user?.name || m.alumni?.user?.name || 'Unknown Alumni'}
-                                      </h4>
-                                      <p className="text-[11px] text-slate-500 font-medium">
-                                        Alumni Mentor
-                                      </p>
-                                      <p className="text-xs text-emerald-800 font-semibold mt-0.5 truncate">
-                                        Student: <span className="text-slate-900 font-bold">{m.studentId?.name || m.student?.name || m.studentId?.user?.name || m.student?.user?.name || 'Unknown Student'}</span>
-                                      </p>
-                                      <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-[#0F4C81] font-bold border border-blue-100 truncate max-w-[220px]">
-                                        {m.alumniId?.department || m.alumni?.department || m.studentId?.department || m.student?.department || m.domain || 'AID'}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <>
-                                      <h4 className="font-bold text-slate-900 text-sm truncate">
-                                        {partnerName}
-                                      </h4>
-                                      {partnerEmail && (
-                                        <p className="text-[11px] text-slate-400 truncate">
-                                          {partnerEmail}
-                                        </p>
-                                      )}
-                                      <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-[#0F4C81] font-bold border border-blue-100 truncate max-w-[180px]">
-                                        {user?.role === 'student'
-                                          ? (m.alumniId?.department || m.alumni?.department || m.domain || 'AID')
-                                          : (m.studentId?.department || m.student?.department || m.domain || 'AID')}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-
-                              <Badge className={`${statusClass(m.status)} uppercase tracking-wider text-[10px] px-2.5 py-0.5 font-bold flex-shrink-0`}>
-                                {m.status}
-                              </Badge>
-                            </div>
-
-                            {/* Goal snippet */}
-                            <div className="text-xs text-slate-600 line-clamp-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                              <span className="font-bold text-slate-700">Goal: </span>
-                              {m.goal || 'Professional mentorship and career development guidance.'}
-                            </div>
-                          </div>
-
-                          {/* Card Footer: Session count badge & View Details Button */}
-                          <div className="p-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                              <BookOpen className="w-3.5 h-3.5 text-[#0F4C81]" />
-                              <span>{sessions.length} {sessions.length === 1 ? 'Session' : 'Sessions'}</span>
-                            </span>
-
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedCard(m);
-                              }}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-[#0F4C81] hover:text-[#1E3A8A] group"
-                            >
-                              View Details
-                              <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-1 transition-transform" />
-                            </button>
-                          </div>
-                        </Card>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ======================================================== */}
-        {/* SECTION 2: MENTOR CLASSES (GROUP SESSIONS)               */}
-        {/* ======================================================== */}
-        {mainTab === 'classes' && (
-          <div className="space-y-6">
-            {classesError && (
-              <Alert variant="destructive" className="rounded-2xl">
-                <AlertDescription>{classesError}</AlertDescription>
-              </Alert>
-            )}
-
-            {classesLoading ? (
-              <div className="flex justify-center py-20">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0F4C81]"></div>
-              </div>
-            ) : mentorClasses.length === 0 ? (
-              <Card className="text-center py-16 border-dashed border-slate-300 rounded-2xl bg-white">
-                <CardContent className="space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-blue-50 flex items-center justify-center mx-auto text-[#0F4C81]">
-                    <Users className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-slate-800 text-base">No Mentor Classes Found</h3>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    {user?.role === 'alumni'
-                      ? 'Create interactive group mentor classes for all your accepted mentees or specific students.'
-                      : 'Scheduled mentor classes and workshops will appear here once announced by your mentors.'}
-                  </p>
-                  {user?.role === 'alumni' && (
-                    <Button
-                      onClick={handleOpenClassModal}
-                      className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white text-xs mt-2 rounded-xl"
+              <div className="surface-card p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#C9A46B]/14 pb-4">
+                  <div>
+                    <span
+                      className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                        STATUS_STYLE[String(selectedCard.status).toLowerCase()] ||
+                        STATUS_STYLE.requested
+                      }`}
                     >
-                      <PlusCircle className="w-4 h-4 mr-1.5 text-amber-300" /> Create First Class
-                    </Button>
-                  )}
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {mentorClasses.map((cls) => {
-                  const isPast = isSessionCompleted(cls.date);
+                      {selectedCard.status}
+                    </span>
+                    <h2 className="font-serif-editorial text-2xl text-[#F5EFE6] mt-2">
+                      {activeRole === 'alumni'
+                        ? selectedCard.studentId?.name || 'Scholar Mentee'
+                        : selectedCard.alumniId?.name || selectedCard.alumni?.name || 'Alumni Fellow'}
+                    </h2>
+                    <p className="text-xs text-[#827A6E] mt-0.5">
+                      Track: <strong className="text-[#E2C899]">{selectedCard.domain || 'Engineering'}</strong>
+                    </p>
+                  </div>
 
-                  return (
-                    <Card key={cls.id} className="border-slate-200/90 shadow-sm rounded-2xl bg-white overflow-hidden hover:shadow-md transition-shadow">
-                      <div className="p-5 border-b border-slate-100 bg-slate-50/70 flex items-start justify-between gap-3">
-                        <div>
-                          <span className="text-[10px] uppercase font-bold tracking-wider text-[#0F4C81] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-100">
-                            Mentor Class
-                          </span>
-                          <h3 className="font-bold text-slate-900 text-base mt-2">{cls.title}</h3>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            Conducted by <span className="font-semibold text-slate-700">{cls.alumniName}</span> ({cls.alumniEmail})
-                          </p>
-                        </div>
-                        <span className={`text-[11px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider ${
-                          isPast ? 'bg-slate-100 text-slate-500' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        }`}>
-                          {isPast ? 'Completed' : 'Upcoming'}
-                        </span>
-                      </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeRole !== 'admin' &&
+                      ['active', 'accepted'].includes(String(selectedCard.status).toLowerCase()) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            window.dispatchEvent(new CustomEvent('navigate-tab', { detail: 'chat' }))
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C9A46B]/24 bg-[#181512] hover:border-[#C9A46B]/45 text-xs font-semibold text-[#F5EFE6] cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 text-[#C9A46B]" />
+                          <span>Open Chat</span>
+                        </button>
+                      )}
 
-                      <CardContent className="p-5 space-y-4">
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          {cls.description || 'No detailed description provided.'}
-                        </p>
+                    {activeRole === 'alumni' &&
+                      ['active', 'accepted'].includes(String(selectedCard.status).toLowerCase()) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSessionForm({
+                                date: formatYYYYMMDD(),
+                                time: '10:00 AM',
+                                topic: '',
+                                notes: '',
+                                meetingLink: '',
+                              });
+                              setSessionError('');
+                              setSessionModalOpen(true);
+                            }}
+                            className="liquid-glass-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5 text-[#E2C899]" />
+                            <span>Log Session</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFeedbackText(selectedCard.feedback || '');
+                              setCompleteModalOpen(true);
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-[#3C7F5D] text-[#F5EFE6] text-xs font-semibold cursor-pointer"
+                          >
+                            Mark Completed
+                          </button>
+                        </>
+                      )}
+                  </div>
+                </div>
 
-                        <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                          <div className="flex items-center gap-2 text-slate-700">
-                            <Calendar className="w-4 h-4 text-[#0F4C81]" />
-                            <span className="font-medium">{cls.date}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-slate-700">
-                            <Clock className="w-4 h-4 text-[#0F4C81]" />
-                            <span className="font-medium">{cls.time || '10:00 AM'}</span>
-                          </div>
-                        </div>
+                <div className="bg-[#11100E] p-4 rounded-xl border border-[#C9A46B]/16 text-xs text-[#D5CCC0]">
+                  <strong className="text-[10px] uppercase tracking-widest text-[#C9A46B] block mb-1">
+                    Mentorship Objective
+                  </strong>
+                  {selectedCard.goal || 'Career mentoring and placement readiness.'}
+                </div>
 
-                        {/* Audience Info */}
-                        <div className="text-xs">
-                          <span className="font-semibold text-slate-500">Audience: </span>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-blue-50 text-[#0F4C81] font-bold text-[11px] border border-blue-100">
-                            {cls.targetType === 'all'
-                              ? 'All Accepted Students'
-                              : `${cls.studentIds?.length || 0} Selected Students`}
-                          </span>
-                          {cls.studentNames && cls.studentNames.length > 0 && (
-                            <div className="mt-1 text-[11px] text-slate-500 truncate">
-                              Students: {cls.studentNames.join(', ')}
+                <div className="space-y-3">
+                  <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+                    Scheduled &amp; Completed Sessions ({selectedCard.sessions?.length || 0})
+                  </h3>
+
+                  {!selectedCard.sessions || selectedCard.sessions.length === 0 ? (
+                    <p className="text-xs text-[#827A6E] p-4 rounded-xl border border-dashed border-[#C9A46B]/18 text-center">
+                      No mentorship sessions logged yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {selectedCard.sessions.map((s, idx) => (
+                        <div
+                          key={s._id || idx}
+                          className="p-4 rounded-xl border border-[#C9A46B]/18 bg-[#181512] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="font-serif-editorial text-lg text-[#F5EFE6]">
+                              {s.topic}
                             </div>
-                          )}
-                        </div>
+                            <div className="font-mono-data text-[11px] text-[#827A6E] flex items-center gap-3">
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-[#C9A46B]" /> {formatDisplayDate(s.date)}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-[#C9A46B]" /> {s.time || 'Scheduled'}
+                              </span>
+                            </div>
+                            {s.notes && <p className="text-xs text-[#B8AFA2] pt-1">{s.notes}</p>}
+                          </div>
 
-                        {/* Join / Status Action */}
-                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                          {user?.role !== 'admin' && (
-                            <span className="text-[11px] text-slate-400 truncate max-w-xs">{cls.meetingLink}</span>
-                          )}
-                          {user?.role === 'admin' ? (
-                            <span className="text-xs font-semibold text-slate-500 ml-auto">
-                              Status: {isPast ? 'Completed' : 'Upcoming'}
-                            </span>
-                          ) : isPast ? (
-                            <span className="text-xs font-bold text-slate-400 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 select-none">
-                              Session Completed
-                            </span>
-                          ) : (
+                          {s.meetingLink && (
                             <a
-                              href={cls.meetingLink}
+                              href={s.meetingLink}
                               target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F4C81] hover:bg-[#1E3A8A] text-white font-semibold text-xs shadow-sm shadow-[#0F4C81]/20 transition active:scale-95"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#3C7F5D] text-[#F5EFE6] text-xs font-semibold shrink-0"
                             >
-                              <Video className="w-3.5 h-3.5 text-amber-300" />
-                              Join Class
+                              <Video className="w-3.5 h-3.5" />
+                              <span>Join Meeting</span>
+                              <ExternalLink className="w-3 h-3" />
                             </a>
                           )}
                         </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              <div className="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {['all', 'requested', 'active', 'completed', 'rejected'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setActiveTab(st)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
+                        activeTab === st
+                          ? 'bg-[#C9A46B] text-[#0D0C0B]'
+                          : 'bg-[#1B1815] text-[#B8AFA2] hover:text-[#F5EFE6]'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative min-w-[220px]">
+                  <Search className="w-3.5 h-3.5 text-[#827A6E] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Filter by name or domain..."
+                    className="w-full h-9 pl-8 pr-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {loading ? (
+                <LoadingSpinner message="Loading mentorship tracks..." />
+              ) : error ? (
+                <ErrorAlert message={error} onRetry={loadMentorships} />
+              ) : filteredItems.length === 0 ? (
+                <div className="surface-card p-12 text-center text-xs text-[#827A6E]">
+                  No mentorship records match this view.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredItems.map((m) => {
+                    const id = m._id || m.id;
+                    const st = String(m.status || 'requested').toLowerCase();
+                    const isPending = ['requested', 'pending'].includes(st);
+                    const peerName =
+                      activeRole === 'alumni'
+                        ? m.studentId?.name || 'Scholar'
+                        : m.alumniId?.name || m.alumni?.name || 'Alumni Fellow';
+
+                    return (
+                      <div
+                        key={id}
+                        className="surface-card-interactive p-5 flex flex-col justify-between gap-4"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2 mb-3">
+                            <div>
+                              <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+                                {peerName}
+                              </h3>
+                              <span className="text-xs font-medium text-[#C9A46B]">
+                                {m.domain || 'Mentorship'}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border ${
+                                STATUS_STYLE[st] || STATUS_STYLE.requested
+                              }`}
+                            >
+                              {m.status}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-[#B8AFA2] line-clamp-2 mb-3">
+                            {m.goal || 'Career mentoring session track.'}
+                          </p>
+
+                          <div className="font-mono-data text-[11px] text-[#827A6E]">
+                            {m.sessions?.length || 0} sessions logged
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#C9A46B]/12">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCard(m)}
+                            className="px-3.5 py-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#181512] hover:border-[#C9A46B]/45 text-xs font-medium text-[#F5EFE6] cursor-pointer"
+                          >
+                            Open Workspace
+                          </button>
+
+                          {activeRole === 'alumni' && isPending && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => changeStatus(id, 'active')}
+                                className="p-1.5 rounded-lg bg-[#3C7F5D] text-[#F5EFE6] cursor-pointer"
+                                title="Accept"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => changeStatus(id, 'rejected')}
+                                className="p-1.5 rounded-lg bg-[#C85A5A]/15 border border-[#C85A5A]/30 text-[#EE8D8D] cursor-pointer"
+                                title="Decline"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {classesLoading ? (
+              <div className="col-span-full">
+                <LoadingSpinner message="Loading group mentor classes..." />
+              </div>
+            ) : mentorClasses.length === 0 ? (
+              <div className="col-span-full surface-card p-12 text-center text-xs text-[#827A6E]">
+                No mentor classes scheduled yet.
+              </div>
+            ) : (
+              mentorClasses.map((mc) => (
+                <div key={mc._id} className="surface-card p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-[#C9A46B]/15 text-[#E2C899] border border-[#C9A46B]/25">
+                      Mentor Class · {mc.alumniName || mc.createdBy?.name || 'Fellow'}
+                    </span>
+                    <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">{mc.title}</h3>
+                    {mc.description && (
+                      <p className="text-xs text-[#B8AFA2] line-clamp-2">{mc.description}</p>
+                    )}
+                    <div className="font-mono-data text-[11px] text-[#827A6E] pt-1">
+                      {formatDisplayDate(mc.date)} · {mc.time}
+                    </div>
+                  </div>
+
+                  {mc.meetingLink && (
+                    <a
+                      href={mc.meetingLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl bg-[#3C7F5D] text-[#F5EFE6] text-xs font-semibold"
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>Join Class Room</span>
+                    </a>
+                  )}
+                </div>
+              ))
             )}
           </div>
         )}
+      </main>
 
-        {/* ======================================================== */}
-        {/* MODAL 1: LOG 1-ON-1 SESSION (ALUMNI ONLY)                */}
-        {/* ======================================================== */}
-        <Dialog open={sessionModalOpen} onOpenChange={setSessionModalOpen}>
-          <DialogHeader>
-            <DialogTitle>Log 1-on-1 Mentorship Session</DialogTitle>
-            <DialogDescription>
-              Record session topic, meeting date/time, and actionable discussion points for this mentorship.
-            </DialogDescription>
-          </DialogHeader>
+      {sessionModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-md w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#C9A46B]/14 pb-3">
+              <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">Log Mentorship Session</h3>
+              <button
+                type="button"
+                onClick={() => setSessionModalOpen(false)}
+                className="p-1 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-          <form onSubmit={handleSaveSession}>
-            <DialogContent className="space-y-4">
-              {sessionError && (
-                <Alert variant="destructive" className="rounded-xl">
-                  <AlertDescription>{sessionError}</AlertDescription>
-                </Alert>
-              )}
+            {sessionError && (
+              <p className="text-xs font-medium text-[#F4B4B4] bg-[#C85A5A]/12 border border-[#C85A5A]/30 p-2.5 rounded-xl">
+                {sessionError}
+              </p>
+            )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Meeting Date *</Label>
-                  <DatePicker
-                    value={sessionForm.date}
-                    onChange={(date) => setSessionForm({ ...sessionForm, date })}
-                    minDate={new Date()}
-                    theme="blue"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label>Meeting Time *</Label>
-                  <Input
-                    placeholder="e.g. 04:30 PM"
-                    value={sessionForm.time}
-                    onChange={(e) => setSessionForm({ ...sessionForm, time: e.target.value })}
-                    required
-                    className="rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Session Topic *</Label>
-                <Input
-                  placeholder="e.g. Resume Review, System Design Mock Interview, AWS Architecture"
+            <form onSubmit={handleSaveSession} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Topic *</label>
+                <input
+                  required
                   value={sessionForm.topic}
                   onChange={(e) => setSessionForm({ ...sessionForm, topic: e.target.value })}
-                  required
-                  className="rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Meeting Link (URL) *</Label>
-                <Input
-                  type="url"
-                  required
-                  placeholder="https://meet.google.com/abc-defg-hij"
-                  value={sessionForm.meetingLink}
-                  onChange={(e) => setSessionForm({ ...sessionForm, meetingLink: e.target.value })}
-                  className="rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Discussion Notes & Action Items</Label>
-                <Textarea
-                  rows={4}
-                  placeholder="Summary of recommendations, questions discussed, and next steps..."
-                  value={sessionForm.notes}
-                  onChange={(e) => setSessionForm({ ...sessionForm, notes: e.target.value })}
-                  className="rounded-xl"
-                />
-              </div>
-            </DialogContent>
-
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setSessionModalOpen(false)} className="rounded-xl">
-                Cancel
-              </Button>
-              <Button type="submit" disabled={sessionSaving} className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white rounded-xl">
-                {sessionSaving ? 'Saving...' : 'Save Session Log'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Dialog>
-
-        {/* ======================================================== */}
-        {/* MODAL 2: CREATE MENTOR CLASS (ALUMNI ONLY)               */}
-        {/* ======================================================== */}
-        <Dialog open={classModalOpen} onOpenChange={setClassModalOpen}>
-          <DialogHeader>
-            <DialogTitle>Create Group Mentor Class</DialogTitle>
-            <DialogDescription>
-              Host an interactive workshop or group study session for your accepted mentees.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleSaveMentorClass}>
-            <DialogContent className="space-y-4 max-h-[80vh] overflow-y-auto">
-              {classModalError && (
-                <Alert variant="destructive" className="rounded-xl">
-                  <AlertDescription>{classModalError}</AlertDescription>
-                </Alert>
-              )}
-
-              <div className="space-y-1.5">
-                <Label>Class Title *</Label>
-                <Input
-                  placeholder="e.g. Full-Stack Microservices Masterclass"
-                  value={classForm.title}
-                  onChange={(e) => setClassForm({ ...classForm, title: e.target.value })}
-                  required
-                  className="rounded-xl"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label>Description / Agenda</Label>
-                <Textarea
-                  rows={3}
-                  placeholder="Detailed breakdown of what will be taught in this session..."
-                  value={classForm.description}
-                  onChange={(e) => setClassForm({ ...classForm, description: e.target.value })}
-                  className="rounded-xl"
+                  placeholder="Resume Audit & DSA Strategy"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label>Date *</Label>
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Date *</label>
                   <DatePicker
-                    value={classForm.date}
-                    onChange={(date) => setClassForm({ ...classForm, date })}
-                    minDate={new Date()}
-                    theme="blue"
-                    required
+                    value={sessionForm.date}
+                    onChange={(d) => setSessionForm({ ...sessionForm, date: d })}
                   />
                 </div>
-
-                <div className="space-y-1.5">
-                  <Label>Time *</Label>
-                  <Input
-                    placeholder="e.g. 11:00 AM"
-                    value={classForm.time}
-                    onChange={(e) => setClassForm({ ...classForm, time: e.target.value })}
-                    required
-                    className="rounded-xl"
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Time *</label>
+                  <input
+                    value={sessionForm.time}
+                    onChange={(e) => setSessionForm({ ...sessionForm, time: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label>Meeting Link (URL) *</Label>
-                <Input
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Meeting Link *
+                </label>
+                <input
                   type="url"
                   required
-                  placeholder="https://meet.google.com/xyz-uvw-rst"
-                  value={classForm.meetingLink}
-                  onChange={(e) => setClassForm({ ...classForm, meetingLink: e.target.value })}
-                  className="rounded-xl"
+                  value={sessionForm.meetingLink}
+                  onChange={(e) => setSessionForm({ ...sessionForm, meetingLink: e.target.value })}
+                  placeholder="https://meet.google.com/..."
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                 />
               </div>
 
-              {/* Target Audience Options */}
-              <div className="space-y-3 pt-2 border-t border-slate-100">
-                <Label className="font-bold text-slate-800">Target Audience *</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label
-                    className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold transition ${
-                      classForm.targetType === 'all'
-                        ? 'border-[#0F4C81] bg-blue-50/60 text-[#0F4C81]'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="targetType"
-                      value="all"
-                      checked={classForm.targetType === 'all'}
-                      onChange={() => setClassForm({ ...classForm, targetType: 'all' })}
-                      className="text-[#0F4C81]"
-                    />
-                    <span>All Accepted Students ({acceptedMentees.length})</span>
-                  </label>
-
-                  <label
-                    className={`flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold transition ${
-                      classForm.targetType === 'select'
-                        ? 'border-[#0F4C81] bg-blue-50/60 text-[#0F4C81]'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="targetType"
-                      value="select"
-                      checked={classForm.targetType === 'select'}
-                      onChange={() => setClassForm({ ...classForm, targetType: 'select' })}
-                      className="text-[#0F4C81]"
-                    />
-                    <span>Select Specific Students</span>
-                  </label>
-                </div>
-
-                {/* Specific Student Selection */}
-                {classForm.targetType === 'select' && (
-                  <div className="space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                      <span className="text-xs font-bold text-slate-700">
-                        Choose Mentees ({classForm.selectedStudents.length} selected)
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={selectAllStudents}
-                          className="text-[11px] font-semibold text-[#0F4C81] hover:underline"
-                        >
-                          Select All
-                        </button>
-                        <span className="text-slate-300">|</span>
-                        <button
-                          type="button"
-                          onClick={clearAllStudents}
-                          className="text-[11px] font-semibold text-slate-500 hover:underline"
-                        >
-                          Clear All
-                        </button>
-                      </div>
-                    </div>
-
-                    {acceptedMentees.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic py-2">
-                        No accepted mentees found. Accept a mentorship request first!
-                      </p>
-                    ) : (
-                      <div className="max-h-40 overflow-y-auto space-y-1.5 divide-y divide-slate-100">
-                        {acceptedMentees.map((s) => {
-                          const isSelected = classForm.selectedStudents.includes(s.id);
-                          return (
-                            <div
-                              key={s.id}
-                              onClick={() => toggleStudentSelection(s.id)}
-                              className="pt-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-100/80 p-1.5 rounded-lg transition"
-                            >
-                              <div className="flex items-center gap-2">
-                                {isSelected ? (
-                                  <CheckSquare className="w-4 h-4 text-[#0F4C81] flex-shrink-0" />
-                                ) : (
-                                  <Square className="w-4 h-4 text-slate-400 flex-shrink-0" />
-                                )}
-                                <div>
-                                  <span className="text-xs font-bold text-slate-800 block">{s.name}</span>
-                                  <span className="text-[11px] text-slate-400 block">{s.email}</span>
-                                </div>
-                              </div>
-                              {s.department && (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-600">
-                                  {s.department}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  value={sessionForm.notes}
+                  onChange={(e) => setSessionForm({ ...sessionForm, notes: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                />
               </div>
-            </DialogContent>
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setClassModalOpen(false)} className="rounded-xl">
-                Cancel
-              </Button>
-              <Button type="submit" disabled={classSaving} className="bg-[#0F4C81] hover:bg-[#1E3A8A] text-white rounded-xl">
-                {classSaving ? 'Creating...' : 'Publish Mentor Class'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Dialog>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSessionModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={sessionSaving}
+                  className="liquid-glass-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  {sessionSaving ? 'Saving...' : 'Save Session'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-        {/* ======================================================== */}
-        {/* MODAL 3: COMPLETION & FEEDBACK                           */}
-        {/* ======================================================== */}
-        <Dialog open={completeModalOpen} onOpenChange={setCompleteModalOpen}>
-          <DialogHeader>
-            <DialogTitle>Mentorship Completion & Feedback</DialogTitle>
-            <DialogDescription>
-              Mark this mentorship journey as completed and leave feedback on the overall engagement.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form onSubmit={handleCompleteMentorship}>
-            <DialogContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Feedback & Reflection Notes *</Label>
-                <Textarea
-                  rows={4}
-                  placeholder="Share your thoughts on the engagement, key takeaways, and guidance for future growth..."
+      {completeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-md w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+              Complete Mentorship Track
+            </h3>
+            <form onSubmit={handleCompleteMentorship} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Closing Feedback
+                </label>
+                <textarea
+                  rows={3}
                   value={feedbackText}
                   onChange={(e) => setFeedbackText(e.target.value)}
-                  required
-                  className="rounded-xl"
+                  placeholder="Share constructive guidance notes for the scholar..."
+                  className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
                 />
               </div>
-            </DialogContent>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCompleteModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={completeSaving}
+                  className="px-4 py-2 rounded-xl bg-[#3C7F5D] text-[#F5EFE6] text-xs font-semibold cursor-pointer"
+                >
+                  {completeSaving ? 'Completing...' : 'Complete Track'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setCompleteModalOpen(false)} className="rounded-xl">
-                Cancel
-              </Button>
-              <Button type="submit" disabled={completeSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl">
-                {completeSaving ? 'Submitting...' : 'Complete Mentorship'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </Dialog>
-      </main>
+      {classModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-lg w-full p-6 border-[#C9A46B]/30 max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between border-b border-[#C9A46B]/14 pb-3">
+              <h3 className="font-serif-editorial text-xl text-[#F5EFE6]">
+                Schedule Group Mentor Class
+              </h3>
+              <button
+                type="button"
+                onClick={() => setClassModalOpen(false)}
+                className="p-1 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {classModalError && (
+              <p className="text-xs font-medium text-[#F4B4B4] bg-[#C85A5A]/12 border border-[#C85A5A]/30 p-2.5 rounded-xl">
+                {classModalError}
+              </p>
+            )}
+
+            <form onSubmit={handleSaveMentorClass} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Class Title *
+                </label>
+                <input
+                  required
+                  value={classForm.title}
+                  onChange={(e) => setClassForm({ ...classForm, title: e.target.value })}
+                  placeholder="Mock Technical Interview Workshop"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Date</label>
+                  <DatePicker
+                    value={classForm.date}
+                    onChange={(d) => setClassForm({ ...classForm, date: d })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Time</label>
+                  <input
+                    value={classForm.time}
+                    onChange={(e) => setClassForm({ ...classForm, time: e.target.value })}
+                    className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Meeting Link *
+                </label>
+                <input
+                  type="url"
+                  required
+                  value={classForm.meetingLink}
+                  onChange={(e) => setClassForm({ ...classForm, meetingLink: e.target.value })}
+                  placeholder="https://meet.google.com/..."
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Target Audience
+                </label>
+                <select
+                  value={classForm.targetType}
+                  onChange={(e) => setClassForm({ ...classForm, targetType: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                >
+                  <option value="all">All Accepted Mentees ({acceptedMentees.length})</option>
+                  <option value="select">Choose Specific Scholars</option>
+                </select>
+              </div>
+
+              {classForm.targetType === 'select' && (
+                <div className="max-h-36 overflow-y-auto border border-[#C9A46B]/18 bg-[#12100E] rounded-xl p-2 space-y-1">
+                  {acceptedMentees.map((st) => {
+                    const checked = classForm.selectedStudents.includes(st.id);
+                    return (
+                      <label
+                        key={st.id}
+                        className="flex items-center gap-2 p-2 rounded-lg hover:bg-[#1B1815] text-xs cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setClassForm((prev) => ({
+                              ...prev,
+                              selectedStudents: checked
+                                ? prev.selectedStudents.filter((x) => x !== st.id)
+                                : [...prev.selectedStudents, st.id],
+                            }))
+                          }
+                          className="accent-[#C9A46B]"
+                        />
+                        <span className="font-medium text-[#F5EFE6]">{st.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={classForm.description}
+                  onChange={(e) => setClassForm({ ...classForm, description: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setClassModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#C9A46B]/24 text-xs font-medium text-[#B8AFA2] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={classSaving}
+                  className="liquid-glass-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  {classSaving ? 'Scheduling...' : 'Publish Class'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

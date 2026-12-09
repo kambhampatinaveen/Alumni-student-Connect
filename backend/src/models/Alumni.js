@@ -101,6 +101,16 @@ const alumniSchema = new mongoose.Schema({
     type: String,
     default: 'Available for Mentorship'
   },
+  availableForMentorship: {
+    type: Boolean,
+    default: true
+  },
+  engagementPreferences: {
+    openForMentorship: { type: Boolean, default: true },
+    openForReferrals: { type: Boolean, default: true },
+    openForMockInterviews: { type: Boolean, default: true },
+    openForGuestLectures: { type: Boolean, default: false }
+  },
   mentorshipDomain: {
     type: String,
     default: 'Software Development & Placement'
@@ -123,6 +133,7 @@ const alumniSchema = new mongoose.Schema({
     virtuals: true,
     transform: (doc, ret) => {
       ret.id = ret._id;
+      delete ret.password;
       return ret;
     }
   }

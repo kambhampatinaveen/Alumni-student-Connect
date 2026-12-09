@@ -9,22 +9,23 @@ export function Button({
   children,
   ...props
 }) {
-  const baseStyles = 'inline-flex items-center justify-center rounded-xl font-semibold transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0F4C81] disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
+  const baseStyles =
+    'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9A46B] disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
 
   const variants = {
-    default: 'bg-[#0F4C81] text-white hover:bg-[#0d3d68] shadow-sm shadow-blue-900/20 active:scale-[0.98]',
-    secondary: 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200 active:scale-[0.98]',
-    outline: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-xs active:scale-[0.98]',
-    ghost: 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900',
-    danger: 'bg-rose-600 text-white hover:bg-rose-700 shadow-sm shadow-rose-600/20 active:scale-[0.98]',
-    success: 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm shadow-emerald-600/20 active:scale-[0.98]',
+    default: 'bg-[#C9A46B] text-[#0D0C0B] hover:bg-[#D8B782] border border-[#E2C899]/40 font-semibold',
+    secondary: 'bg-[#1D1A17] text-[#F5EFE6] hover:bg-[#26221E] border border-[#C9A46B]/20',
+    outline: 'border border-[#C9A46B]/28 bg-transparent text-[#F5EFE6] hover:bg-[#1D1A17]',
+    ghost: 'bg-transparent text-[#B8AFA2] hover:bg-[#1D1A17] hover:text-[#F5EFE6] border border-transparent',
+    danger: 'bg-[#C85A5A] text-[#F5EFE6] hover:bg-[#B24949] border border-[#C85A5A]',
+    success: 'bg-[#3C7F5D] text-[#F5EFE6] hover:bg-[#316B4E] border border-[#4E9F76]/40',
   };
 
   const sizes = {
     default: 'h-10 px-4 py-2 text-sm',
     sm: 'h-8 rounded-lg px-3 text-xs',
-    lg: 'h-12 rounded-xl px-6 text-base',
-    icon: 'h-10 w-10 p-2',
+    lg: 'h-11 rounded-xl px-6 text-sm',
+    icon: 'h-9 w-9 p-2',
   };
 
   const variantClass = variants[variant] || variants.default;

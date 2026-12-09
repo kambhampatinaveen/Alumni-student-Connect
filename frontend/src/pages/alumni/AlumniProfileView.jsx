@@ -1,242 +1,349 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AlertCircle, CheckCircle2, GraduationCap, MapPin, Plus, Save, X } from 'lucide-react';
 import Header from '../../components/admin/Header';
 import { useAuth } from '../../lib/auth';
-import { 
-  User, 
-  Building, 
-  Briefcase, 
-  MapPin, 
-  GraduationCap, 
-  CheckCircle2, 
-  Save, 
-  Sparkles, 
-  Plus, 
-  X,
-  Mail
-} from 'lucide-react';
+import api from '../../lib/api';
 
 export default function AlumniProfileView({ onBack, onToggleSidebar }) {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [newSkill, setNewSkill] = useState('');
+
   const [profile, setProfile] = useState({
-    name: user?.name || 'Sarah Jenkins',
-    email: user?.email || 'alumni@alumniconnect.edu',
-    company: user?.company || 'Stripe',
-    designation: user?.designation || 'Senior Product Designer',
+    name: user?.name || '',
+    email: user?.email || '',
+    company: user?.company || '',
+    designation: user?.designation || '',
     department: user?.department || 'Computer Science',
-    batch: user?.batch || '2018',
-    location: user?.location || 'San Francisco, CA',
-    about: user?.about || 'Senior Product Designer at Stripe with 6+ years of experience in fintech, design systems, and product strategy. Passionate about helping students break into tech.',
-    skills: ['Product Design', 'UI/UX', 'Design Systems', 'Figma', 'User Research', 'Mentorship'],
-    openForMentorship: true,
-    openForReferrals: true,
-    openForMockInterviews: true,
-    openForGuestLectures: false,
-    linkedin: 'https://linkedin.com/in/example',
-    github: 'https://github.com/example'
+    batch: user?.batch || '2023',
+    location: user?.location || '',
+    about: user?.bio || user?.about || '',
+    mentorshipDomain: user?.mentorshipDomain || 'Software Development & Placement',
+    skills:
+      Array.isArray(user?.skills) && user.skills.length > 0
+        ? user.skills
+        : ['System Design', 'Interview Prep', 'Career Guidance'],
+    openForMentorship: user?.engagementPreferences?.openForMentorship !== false,
+    openForReferrals: user?.engagementPreferences?.openForReferrals !== false,
+    openForMockInterviews: user?.engagementPreferences?.openForMockInterviews !== false,
+    openForGuestLectures: Boolean(user?.engagementPreferences?.openForGuestLectures),
+    linkedin: user?.linkedin || '',
+    github: user?.github || '',
   });
 
-  const [newSkill, setNewSkill] = useState('');
+  useEffect(() => {
+    if (user) {
+      setProfile((prev) => ({
+        ...prev,
+        name: user.name || prev.name,
+        email: user.email || prev.email,
+        company: user.company || '',
+        designation: user.designation || '',
+        department: user.department || 'Computer Science',
+        batch: user.batch || '2023',
+        location: user.location || '',
+        about: user.bio || user.about || '',
+        mentorshipDomain: user.mentorshipDomain || prev.mentorshipDomain,
+        skills: Array.isArray(user.skills) && user.skills.length > 0 ? user.skills : prev.skills,
+        openForMentorship: user.engagementPreferences?.openForMentorship !== false,
+        openForReferrals: user.engagementPreferences?.openForReferrals !== false,
+        openForMockInterviews: user.engagementPreferences?.openForMockInterviews !== false,
+        openForGuestLectures: Boolean(user.engagementPreferences?.openForGuestLectures),
+        linkedin: user.linkedin || '',
+        github: user.github || '',
+      }));
+    }
+  }, [user]);
 
   const handleAddSkill = (e) => {
     e.preventDefault();
-    if (newSkill.trim() && !profile.skills.includes(newSkill.trim())) {
-      setProfile(prev => ({ ...prev, skills: [...prev.skills, newSkill.trim()] }));
+    const cleaned = newSkill.trim();
+    if (cleaned && !profile.skills.includes(cleaned)) {
+      setProfile((prev) => ({ ...prev, skills: [...prev.skills, cleaned] }));
       setNewSkill('');
       setSaved(false);
     }
   };
 
   const handleRemoveSkill = (skillToRemove) => {
-    setProfile(prev => ({
+    setProfile((prev) => ({
       ...prev,
-      skills: prev.skills.filter(s => s !== skillToRemove)
+      skills: prev.skills.filter((s) => s !== skillToRemove),
     }));
     setSaved(false);
   };
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+  const handleSave = async () => {
+    try {
+      setSaving(true);
+      setError('');
+      setSaved(false);
+
+      const payload = {
+        name: profile.name.trim(),
+        company: profile.company.trim(),
+        designation: profile.designation.trim(),
+        department: profile.department.trim(),
+        batch: profile.batch.trim(),
+        location: profile.location.trim(),
+        bio: profile.about.trim(),
+        about: profile.about.trim(),
+        mentorshipDomain: profile.mentorshipDomain.trim(),
+        skills: profile.skills,
+        linkedin: profile.linkedin.trim(),
+        github: profile.github.trim(),
+        availability: profile.openForMentorship ? 'Available for Mentorship' : 'Unavailable',
+        engagementPreferences: {
+          openForMentorship: profile.openForMentorship,
+          openForReferrals: profile.openForReferrals,
+          openForMockInterviews: profile.openForMockInterviews,
+          openForGuestLectures: profile.openForGuestLectures,
+        },
+      };
+
+      const res = await api.put('/auth/profile', payload);
+      if (res.data?.user && setUser) setUser(res.data.user);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Failed to save profile changes.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="flex-1 min-w-0 bg-[#EBF3FA] pb-16 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title="Alumni Profile & Availability Settings"
-        subtitle="Keep your professional profile up to date so students can find and connect with you"
+        title="Alumni Profile & Availability"
+        subtitle="Configure mentorship visibility, skills, and institutional profile fields"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
       />
 
-      <main className="p-6 lg:p-8 space-y-8 max-w-5xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-black text-slate-900 tracking-tight">
-              Manage Your Alumni Mentor Profile
-            </h2>
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-5xl mx-auto">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl bg-[#C9A46B] text-[#0D0C0B] font-serif-editorial text-xl font-bold flex items-center justify-center">
+              {(profile.name || 'A').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <h2 className="font-serif-editorial text-2xl text-[#F5EFE6]">
+                {profile.name || 'Alumni Fellow Profile'}
+              </h2>
+              <p className="text-xs text-[#827A6E] flex items-center gap-2">
+                <GraduationCap className="w-3.5 h-3.5 text-[#C9A46B]" />
+                <span>{profile.department}</span>
+                {profile.location && (
+                  <>
+                    <span>·</span>
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>{profile.location}</span>
+                  </>
+                )}
+              </p>
+            </div>
           </div>
 
           <button
+            type="button"
             onClick={handleSave}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F4C81] hover:bg-[#0d3d68] text-white text-xs font-bold shadow-md shadow-blue-900/20 transition-all cursor-pointer"
+            disabled={saving}
+            className="liquid-glass-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
-            <Save className="w-4 h-4 text-amber-300" />
-            <span>Save Profile</span>
+            <Save className="w-4 h-4 text-[#E2C899]" />
+            <span>{saving ? 'Saving...' : 'Save Changes'}</span>
           </button>
         </div>
 
-        {saved && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center gap-2 shadow-xs">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Your profile and availability preferences have been updated!
+        {error && (
+          <div className="p-3.5 rounded-xl bg-[#C85A5A]/12 border border-[#C85A5A]/30 text-[#F4B4B4] text-xs font-medium flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        {/* Main card */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Left Column: Avatar & Quick Info */}
-          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-5 text-center flex flex-col items-center">
-            <div className="relative">
-              <img 
-                src={user?.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150'} 
-                alt={profile.name}
-                className="w-24 h-24 rounded-3xl object-cover border-2 border-[#0F4C81]/30 shadow-md"
-              />
-              <div className="absolute bottom-0 right-0 w-5 h-5 bg-emerald-500 rounded-full border-2 border-white shadow-xs" title="Active on platform" />
+        {saved && (
+          <div className="p-3.5 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-[#9FE2BF] text-xs font-medium flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Profile and mentorship availability synchronized to MongoDB.</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 surface-card p-6 space-y-4">
+            <h3 className="font-serif-editorial text-xl text-[#F5EFE6] border-b border-[#C9A46B]/14 pb-3">
+              Professional &amp; Academic Details
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={profile.name}
+                  onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Email</label>
+                <input
+                  type="email"
+                  value={profile.email}
+                  disabled
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/14 bg-[#12100E] text-sm text-[#827A6E]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Company</label>
+                <input
+                  type="text"
+                  value={profile.company}
+                  onChange={(e) => setProfile({ ...profile, company: e.target.value })}
+                  placeholder="e.g. Google, Microsoft"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Designation</label>
+                <input
+                  type="text"
+                  value={profile.designation}
+                  onChange={(e) => setProfile({ ...profile, designation: e.target.value })}
+                  placeholder="e.g. Senior Software Engineer"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Department</label>
+                <input
+                  type="text"
+                  value={profile.department}
+                  onChange={(e) => setProfile({ ...profile, department: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Batch Year</label>
+                <input
+                  type="text"
+                  value={profile.batch}
+                  onChange={(e) => setProfile({ ...profile, batch: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm font-mono-data text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  City / Location
+                </label>
+                <input
+                  type="text"
+                  value={profile.location}
+                  onChange={(e) => setProfile({ ...profile, location: e.target.value })}
+                  placeholder="Bengaluru / Remote"
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#B8AFA2] mb-1">
+                  Mentorship Track
+                </label>
+                <input
+                  type="text"
+                  value={profile.mentorshipDomain}
+                  onChange={(e) => setProfile({ ...profile, mentorshipDomain: e.target.value })}
+                  className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+              </div>
             </div>
 
             <div>
-              <h2 className="text-lg font-black text-slate-900">{profile.name}</h2>
-              <p className="text-xs text-[#0F4C81] font-bold">{profile.designation}</p>
-              <p className="text-xs text-slate-500 font-medium mt-0.5">{profile.company}</p>
-            </div>
-
-            <div className="w-full pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-600 text-left font-medium">
-              <div className="flex items-center gap-2 text-slate-600">
-                <GraduationCap className="w-4 h-4 text-[#0F4C81]" />
-                <span>{profile.department} (Batch '{profile.batch})</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600">
-                <MapPin className="w-4 h-4 text-[#0F4C81]" />
-                <span>{profile.location}</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-600">
-                <Mail className="w-4 h-4 text-[#0F4C81]" />
-                <span className="truncate">{profile.email}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Edit Details & Availability */}
-          <div className="md:col-span-2 space-y-6">
-            {/* Availability Toggles */}
-            <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-              <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                Student Engagement Availability
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">1-on-1 Mentorship</span>
-                    <span className="text-[11px] text-slate-500 font-medium">Receive mentorship requests</span>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={profile.openForMentorship} 
-                    onChange={(e) => setProfile({ ...profile, openForMentorship: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#0F4C81] focus:ring-[#0F4C81]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">Job Referrals</span>
-                    <span className="text-[11px] text-slate-500 font-medium">Accept candidate referrals</span>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={profile.openForReferrals} 
-                    onChange={(e) => setProfile({ ...profile, openForReferrals: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#0F4C81] focus:ring-[#0F4C81]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">Mock Interviews</span>
-                    <span className="text-[11px] text-slate-500 font-medium">Help students prep</span>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={profile.openForMockInterviews} 
-                    onChange={(e) => setProfile({ ...profile, openForMockInterviews: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#0F4C81] focus:ring-[#0F4C81]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100/70 transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">Guest Lectures</span>
-                    <span className="text-[11px] text-slate-500 font-medium">Campus tech talks & panels</span>
-                  </div>
-                  <input 
-                    type="checkbox" 
-                    checked={profile.openForGuestLectures} 
-                    onChange={(e) => setProfile({ ...profile, openForGuestLectures: e.target.checked })}
-                    className="w-4 h-4 rounded text-[#0F4C81] focus:ring-[#0F4C81]"
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Bio & Skills */}
-            <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm space-y-4">
-              <h3 className="font-extrabold text-slate-900 text-sm">About & Bio</h3>
-              <textarea 
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1">Mentor Bio</label>
+              <textarea
                 rows={3}
                 value={profile.about}
                 onChange={(e) => setProfile({ ...profile, about: e.target.value })}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 leading-relaxed shadow-xs"
+                placeholder="Share what topics you advise scholars on..."
+                className="w-full p-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-sm text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
               />
+            </div>
+          </div>
 
-              <div className="space-y-2 pt-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">Expertise & Skills Tags</label>
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {profile.skills.map((skill) => (
-                    <span 
-                      key={skill}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-[#0F4C81] border border-blue-200"
-                    >
-                      {skill}
-                      <button 
-                        type="button" 
-                        onClick={() => handleRemoveSkill(skill)}
-                        className="text-[#0F4C81] hover:text-rose-600 transition-colors cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
+          <div className="lg:col-span-5 space-y-6">
+            <div className="surface-card p-6 space-y-4">
+              <h3 className="font-serif-editorial text-xl text-[#F5EFE6] border-b border-[#C9A46B]/14 pb-3">
+                Skills &amp; Expertise Tags
+              </h3>
 
-                <form onSubmit={handleAddSkill} className="flex gap-2">
-                  <input 
-                    type="text"
-                    placeholder="Add skill (e.g. Distributed Systems)..."
-                    value={newSkill}
-                    onChange={(e) => setNewSkill(e.target.value)}
-                    className="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/20 shadow-xs"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-[#0F4C81] hover:bg-[#0d3d68] text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
+              <form onSubmit={handleAddSkill} className="flex gap-2">
+                <input
+                  type="text"
+                  value={newSkill}
+                  onChange={(e) => setNewSkill(e.target.value)}
+                  placeholder="Add skill (e.g. Kubernetes)"
+                  className="flex-1 h-9 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs text-[#F5EFE6] focus:border-[#C9A46B] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-3 h-9 rounded-xl bg-[#C9A46B] text-[#0D0C0B] text-xs font-semibold hover:bg-[#D8B782] cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
+                </button>
+              </form>
+
+              <div className="flex flex-wrap gap-2">
+                {profile.skills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1D1A16] border border-[#C9A46B]/22 text-xs font-medium text-[#E2C899]"
                   >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </form>
+                    <span>{skill}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(skill)}
+                      aria-label={`Remove ${skill}`}
+                      className="text-[#827A6E] hover:text-[#EE8D8D] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
               </div>
+            </div>
+
+            <div className="surface-card p-6 space-y-3">
+              <h3 className="font-serif-editorial text-xl text-[#F5EFE6] border-b border-[#C9A46B]/14 pb-3">
+                Engagement Preferences
+              </h3>
+
+              {[
+                { key: 'openForMentorship', label: 'Available for 1-on-1 Scholar Mentorship' },
+                { key: 'openForReferrals', label: 'Open to Job & Internship Referrals' },
+                { key: 'openForMockInterviews', label: 'Available for Mock Technical Interviews' },
+                { key: 'openForGuestLectures', label: 'Interested in Campus Guest Symposia' },
+              ].map((pref) => (
+                <label
+                  key={pref.key}
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#C9A46B]/16 bg-[#181512] hover:border-[#C9A46B]/35 cursor-pointer"
+                >
+                  <span className="text-xs font-medium text-[#D5CCC0]">{pref.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(profile[pref.key])}
+                    onChange={() =>
+                      setProfile((prev) => ({ ...prev, [pref.key]: !prev[pref.key] }))
+                    }
+                    className="w-4 h-4 accent-[#C9A46B] cursor-pointer"
+                  />
+                </label>
+              ))}
             </div>
           </div>
         </div>

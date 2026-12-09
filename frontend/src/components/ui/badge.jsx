@@ -8,45 +8,44 @@ export function statusClass(status = '') {
     case 'hired':
     case 'completed':
     case 'approved':
-      return 'bg-emerald-50 text-emerald-800 border border-emerald-300';
+    case 'selected':
+      return 'bg-[#4E9F76]/15 text-[#7FD1A6] border border-[#4E9F76]/30';
     case 'pending':
     case 'requested':
     case 'in_progress':
     case 'reviewing':
     case 'interview':
     case 'interviewing':
-      return 'bg-amber-50 text-amber-800 border border-amber-300';
+      return 'bg-[#D48C46]/15 text-[#F0B475] border border-[#D48C46]/30';
     case 'shortlisted':
-      return 'bg-blue-50 text-blue-800 border border-blue-300';
-    case 'selected':
-      return 'bg-emerald-50 text-emerald-800 border border-emerald-300';
+    case 'upcoming':
+    case 'posted':
+      return 'bg-[#C9A46B]/15 text-[#E2C899] border border-[#C9A46B]/30';
     case 'rejected':
     case 'declined':
     case 'cancelled':
     case 'inactive':
     case 'expired':
-      return 'bg-rose-50 text-rose-800 border border-rose-300';
-    case 'upcoming':
-      return 'bg-indigo-50 text-indigo-800 border border-indigo-300';
+      return 'bg-[#C85A5A]/15 text-[#EE8D8D] border border-[#C85A5A]/30';
     default:
-      return 'bg-slate-100 text-slate-800 border border-slate-300';
+      return 'bg-[#24201C] text-[#B8AFA2] border border-[#C9A46B]/18';
   }
 }
 
 export function Badge({ className = '', variant = 'default', children, ...props }) {
   const variants = {
-    default: 'bg-[#0F4C81]/10 text-[#0F4C81] border-[#0F4C81]/30',
-    secondary: 'bg-slate-100 text-slate-800 border-slate-300',
-    success: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-    warning: 'bg-amber-50 text-amber-800 border-amber-300',
-    danger: 'bg-rose-50 text-rose-800 border-rose-300',
+    default: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
+    secondary: 'bg-[#24201C] text-[#B8AFA2] border-[#C9A46B]/18',
+    success: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+    warning: 'bg-[#D48C46]/15 text-[#F0B475] border-[#D48C46]/30',
+    danger: 'bg-[#C85A5A]/15 text-[#EE8D8D] border-[#C85A5A]/30',
   };
 
   const variantClass = variants[variant] || variants.default;
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${variantClass} ${className}`}
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${variantClass} ${className}`}
       {...props}
     >
       {children}

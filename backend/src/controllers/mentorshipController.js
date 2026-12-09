@@ -2,7 +2,10 @@ const Mentorship = require('../models/Mentorship');
 const Alumni = require('../models/Alumni');
 const Student = require('../models/Student');
 const User = require('../models/User');
-const { resolveMentorshipParticipants } = require('../utils/mentorshipHelper');
+const {
+  resolveMentorshipParticipants,
+  getMentorshipParticipantUserIds
+} = require('../utils/mentorshipHelper');
 const { createNotification, notifyAdmins } = require('../utils/notificationHelper');
 
 async function getMentorships(req, res) {
@@ -35,6 +38,13 @@ async function getMentorshipById(req, res) {
     const item = await Mentorship.findById(req.params.id);
     if (!item) return res.status(404).json({ error: 'Mentorship not found' });
     const resolved = await resolveMentorshipParticipants(item);
+    if (req.user.role !== 'admin') {
+      const { validAlumniIds, validStudentIds } = await getMentorshipParticipantUserIds(item, resolved);
+      const userIdStr = String(req.user.id);
+      if (!validAlumniIds.has(userIdStr) && !validStudentIds.has(userIdStr)) {
+        return res.status(403).json({ error: 'Access denied to this mentorship.' });
+      }
+    }
     res.json({ success: true, data: resolved });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch mentorship' });
@@ -135,8 +145,25 @@ async function updateMentorship(req, res) {
     const mentorship = await Mentorship.findById(req.params.id);
     if (!mentorship) return res.status(404).json({ error: 'Mentorship not found' });
 
+    const resolvedParticipants = await resolveMentorshipParticipants(mentorship);
+    const { validAlumniIds, validStudentIds } = await getMentorshipParticipantUserIds(mentorship, resolvedParticipants);
+    const userIdStr = String(req.user.id);
+    const isAdmin = req.user.role === 'admin';
+    const isMentor = validAlumniIds.has(userIdStr);
+    const isStudent = validStudentIds.has(userIdStr);
+
+    if (!isAdmin && !isMentor && !isStudent) {
+      return res.status(403).json({ error: 'Access denied: you are not part of this mentorship.' });
+    }
+
     const { status, feedback } = req.body;
-    if (status) mentorship.status = status;
+    if (status) {
+      const statusLower = String(status).toLowerCase();
+      if (['active', 'accepted', 'rejected', 'declined'].includes(statusLower) && !isMentor && !isAdmin) {
+        return res.status(403).json({ error: 'Only the mentor or an administrator can accept or decline requests.' });
+      }
+      mentorship.status = statusLower === 'accepted' ? 'active' : status;
+    }
     if (feedback !== undefined) mentorship.feedback = feedback;
 
     await mentorship.save();
@@ -216,6 +243,16 @@ async function addSession(req, res) {
 
     if (req.user.role !== 'alumni' && req.user.role !== 'admin') {
       return res.status(403).json({ error: 'Only mentors can log sessions' });
+    }
+
+    const resolvedParticipants = await resolveMentorshipParticipants(mentorship);
+    const { validAlumniIds } = await getMentorshipParticipantUserIds(mentorship, resolvedParticipants);
+    if (req.user.role !== 'admin' && !validAlumniIds.has(String(req.user.id))) {
+      return res.status(403).json({ error: 'You can only log sessions for your own mentees.' });
+    }
+
+    if (!['active', 'accepted'].includes(String(mentorship.status || '').toLowerCase())) {
+      return res.status(400).json({ error: 'Sessions can only be logged for active mentorships.' });
     }
 
     const { topic, date, time, meetingLink, notes } = req.body;

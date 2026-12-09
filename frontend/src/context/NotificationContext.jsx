@@ -92,6 +92,7 @@ export function NotificationProvider({ children }) {
 
   // Fetch live notifications from backend MongoDB store
   const fetchLiveNotifications = async () => {
+    if (!user) return;
     try {
       const res = await notificationApi.getNotifications();
       const list = res.data?.data || [];
@@ -136,6 +137,11 @@ export function NotificationProvider({ children }) {
   };
 
   useEffect(() => {
+    if (!user) {
+      setNotifications({ student: [], alumni: [], admin: [] });
+      return;
+    }
+
     fetchLiveNotifications();
     const interval = setInterval(fetchLiveNotifications, 4000);
 

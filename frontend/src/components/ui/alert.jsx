@@ -2,12 +2,12 @@ import React from 'react';
 
 export function Alert({ className = '', variant = 'default', children, ...props }) {
   const variants = {
-    default: 'bg-slate-50 border-slate-200 text-slate-800',
-    destructive: 'bg-rose-50 border-rose-200 text-rose-800',
-    error: 'bg-rose-50 border-rose-200 text-rose-800',
-    success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
-    warning: 'bg-amber-50 border-amber-200 text-amber-800',
-    info: 'bg-blue-50 border-blue-200 text-blue-800',
+    default: 'bg-[#1B1815] border-[#C9A46B]/20 text-[#F5EFE6]',
+    destructive: 'bg-[#C85A5A]/12 border-[#C85A5A]/35 text-[#F4B4B4]',
+    error: 'bg-[#C85A5A]/12 border-[#C85A5A]/35 text-[#F4B4B4]',
+    success: 'bg-[#4E9F76]/12 border-[#4E9F76]/35 text-[#9FE2BF]',
+    warning: 'bg-[#D48C46]/12 border-[#D48C46]/35 text-[#F3C291]',
+    info: 'bg-[#C9A46B]/12 border-[#C9A46B]/35 text-[#E2C899]',
   };
 
   const variantClass = variants[variant] || variants.default;
@@ -15,7 +15,7 @@ export function Alert({ className = '', variant = 'default', children, ...props 
   return (
     <div
       role="alert"
-      className={`relative w-full rounded-2xl border p-4 text-xs font-semibold shadow-xs ${variantClass} ${className}`}
+      className={`relative w-full rounded-xl border p-4 text-xs font-medium ${variantClass} ${className}`}
       {...props}
     >
       {children}
@@ -25,7 +25,7 @@ export function Alert({ className = '', variant = 'default', children, ...props 
 
 export function AlertTitle({ className = '', children, ...props }) {
   return (
-    <h5 className={`mb-1 font-bold leading-none tracking-tight ${className}`} {...props}>
+    <h5 className={`mb-1 font-semibold leading-none ${className}`} {...props}>
       {children}
     </h5>
   );

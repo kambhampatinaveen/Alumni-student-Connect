@@ -1,29 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getReferrals, updateReferral } from '../../api/referralApi';
-import { Card } from '../../components/ui/card';
-import { statusClass } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
-import { Select } from '../../components/ui/select';
-import { Alert, AlertDescription } from '../../components/ui/alert';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter
-} from '../../components/ui/dialog';
+  Briefcase,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Plus,
+  User,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import Header from '../../components/admin/Header';
-import {
-  BriefcaseBusiness, Building, User, Calendar, CheckCircle2,
-  Clock, Award, XCircle, PlusCircle, ArrowRight, Sparkles,
-  Copy, ExternalLink, ChevronRight
-} from 'lucide-react';
+import LoadingSpinner from '../../components/ui/LoadingSpinner';
+import ErrorAlert from '../../components/ui/ErrorAlert';
+import Telemetry3DPrism from '../../components/visualizations/Telemetry3DPrism';
+import { getReferrals, updateReferral } from '../../api/referralApi';
+
+const PIPELINE_STATUSES = ['Posted', 'Applied', 'Interviewing', 'Hired', 'Rejected'];
+
+const STATUS_STYLE = {
+  posted: 'bg-[#C9A46B]/15 text-[#E2C899] border-[#C9A46B]/30',
+  applied: 'bg-[#1D1A16] text-[#F5EFE6] border-[#C9A46B]/25',
+  interviewing: 'bg-[#D48C46]/15 text-[#F0B475] border-[#D48C46]/30',
+  hired: 'bg-[#4E9F76]/15 text-[#7FD1A6] border-[#4E9F76]/30',
+  rejected: 'bg-[#C85A5A]/15 text-[#EE8D8D] border-[#C85A5A]/30',
+};
 
 export default function MyReferrals({ onBack, onToggleSidebar, onNavigate }) {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -39,7 +45,7 @@ export default function MyReferrals({ onBack, onToggleSidebar, onNavigate }) {
       const r = await getReferrals();
       setItems(r.data?.data || []);
     } catch (e) {
-      setError(e.response?.data?.message || 'Could not load referrals');
+      setError(e.response?.data?.message || 'Could not load referrals.');
     } finally {
       setLoading(false);
     }
@@ -49,19 +55,19 @@ export default function MyReferrals({ onBack, onToggleSidebar, onNavigate }) {
     load();
   }, []);
 
-  // Student updates referral status through official workflow
   async function handleStatusUpdate(id, newStatus) {
     try {
       setUpdatingId(id);
       await updateReferral(id, { status: newStatus });
       setItems((prev) =>
-        prev.map((r) => ((r._id === id || r.id === id) ? { ...r, status: newStatus } : r))
+        prev.map((r) => (r._id === id || r.id === id ? { ...r, status: newStatus } : r))
       );
       if (selectedReferral && (selectedReferral._id === id || selectedReferral.id === id)) {
         setSelectedReferral((prev) => ({ ...prev, status: newStatus }));
       }
+      window.dispatchEvent(new CustomEvent('refresh-notifications'));
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to update status');
+      setError(err.response?.data?.error || err.response?.data?.message || 'Failed to update status.');
     } finally {
       setUpdatingId(null);
     }
@@ -70,380 +76,277 @@ export default function MyReferrals({ onBack, onToggleSidebar, onNavigate }) {
   const handleCopyLink = async (link) => {
     if (!link) return;
     try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(link);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = link;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textArea);
-      }
-      setCopiedMessage('Application link copied to clipboard!');
-      setTimeout(() => setCopiedMessage(''), 2500);
-    } catch (err) {
-      setCopiedMessage('Application link copied to clipboard!');
-      setTimeout(() => setCopiedMessage(''), 2500);
+      await navigator.clipboard?.writeText(link);
+    } catch {
+      // ignore
     }
-  };
-
-  const handleOpenLink = (link) => {
-    if (!link) return;
-    window.open(link, '_blank', 'noopener,noreferrer');
+    setCopiedMessage('Application link copied to clipboard.');
+    setTimeout(() => setCopiedMessage(''), 2500);
   };
 
   const filteredItems = items.filter((r) => {
     if (activeTab === 'all') return true;
-    return r.status === activeTab;
+    return String(r.status || 'Posted').toLowerCase() === activeTab.toLowerCase();
   });
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case 'selected':
-        return <Award className="w-4 h-4 text-emerald-600" />;
-      case 'shortlisted':
-        return <CheckCircle2 className="w-4 h-4 text-blue-600" />;
-      case 'rejected':
-        return <XCircle className="w-4 h-4 text-red-600" />;
-      default:
-        return <Clock className="w-4 h-4 text-amber-600" />;
-    }
-  };
+  const pipelinePrism = useMemo(() => {
+    return PIPELINE_STATUSES.map((st) => ({
+      key: st.toLowerCase(),
+      label: st,
+      value: items.filter((r) => String(r.status || 'Posted').toLowerCase() === st.toLowerCase())
+        .length,
+    }));
+  }, [items]);
 
-  const isStudent = user?.role === 'student';
-  const isAlumni = user?.role === 'alumni';
-  const isAdmin = user?.role === 'admin';
+  const activeRole = role || user?.role || 'student';
 
   return (
-    <div className="flex-1 min-w-0 bg-[#EBF3FA] pb-16 min-h-screen">
+    <div className="flex-1 min-w-0 bg-[#0D0C0B] pb-16 min-h-screen">
       <Header
-        title={isAdmin ? 'Job Referrals Monitoring' : isStudent ? 'Job & Internship Referrals Board' : 'Job Referrals'}
-        subtitle={
-          isAdmin 
-            ? 'Monitor referral pipeline submissions made by alumni mentors for student candidates' 
-            : isStudent 
-            ? 'Track job referral opportunities provided to you by verified alumni mentors' 
-            : ''
-        }
+        title="Job Referrals Pipeline"
+        subtitle="Track open alumni job referrals, interview stages, and placement outcomes"
         onBack={onBack}
         onToggleSidebar={onToggleSidebar}
+        onRefresh={load}
+        isRefreshing={loading}
       />
 
-      <main className="p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
-              <BriefcaseBusiness className="w-6 h-6 text-[#0F4C81]" />
-              {isAdmin ? 'Corporate Referrals Monitoring' : isStudent ? 'Referral Opportunities & Status' : 'Alumni Candidate Referrals'}
-            </h2>
+      <main className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+        {copiedMessage && (
+          <div className="p-3.5 rounded-xl bg-[#4E9F76]/14 border border-[#4E9F76]/35 text-xs font-medium text-[#9FE2BF] flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{copiedMessage}</span>
           </div>
-
-          {/* Only Alumni can submit referrals - Admin is strictly read-only monitor */}
-          {isAlumni && (
-            <Button
-              onClick={() => onNavigate ? onNavigate('submit-referral') : window.dispatchEvent(new CustomEvent('navigate-tab', { detail: 'submit-referral' }))}
-              className="bg-[#0F4C81] hover:bg-[#1E3A8A] flex items-center gap-1.5 text-xs font-semibold cursor-pointer text-white rounded-xl shadow-sm"
-            >
-              <PlusCircle className="w-4 h-4 text-amber-300" /> Post Job Referral
-            </Button>
-          )}
-        </div>
-
-      {error && (
-        <Alert variant="destructive" className="rounded-xl">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Dynamic Filter Tabs */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-white border border-slate-200 shadow-sm rounded-2xl w-fit">
-        {[
-          { key: 'all', label: `All (${items.length})` },
-          { key: 'pending', label: `Pending (${items.filter((r) => r.status?.toLowerCase() === 'pending').length})` },
-          { key: 'shortlisted', label: `Shortlisted (${items.filter((r) => r.status?.toLowerCase() === 'shortlisted').length})` },
-          { key: 'selected', label: `Selected (${items.filter((r) => r.status?.toLowerCase() === 'selected').length})` },
-          { key: 'rejected', label: `Rejected (${items.filter((r) => r.status?.toLowerCase() === 'rejected').length})` }
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              activeTab === tab.key
-                ? 'bg-[#0F4C81] text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Referrals Cards Grid */}
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <Card className="text-center py-16 border-dashed">
-          <div className="space-y-3 p-5">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-              <BriefcaseBusiness className="w-6 h-6" />
-            </div>
-            <h3 className="font-semibold text-slate-800">No referrals found</h3>
-            <p className="text-sm text-slate-500 max-w-sm mx-auto">
-              {isStudent
-                ? 'Engage with alumni mentors in your field to seek career guidance and job referrals.'
-                : 'Help students kickstart their careers by referring them to open positions in your organization.'}
-            </p>
-          </div>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {filteredItems.map((r) => {
-            const dateStr = r.createdAt || r.date ? new Date(r.createdAt || r.date).toLocaleDateString('en-GB') : 'Recent';
-            const jobTitle = r.jobTitle || r.role || 'Open Position';
-
-            return (
-              <Card
-                key={r._id || r.id}
-                onClick={() => setSelectedReferral(r)}
-                role="button"
-                tabIndex={0}
-                className="border-slate-200/90 shadow-sm hover:shadow-md hover:border-emerald-300 transition-all overflow-hidden cursor-pointer group"
-              >
-                <div className="p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-extrabold text-lg flex-shrink-0 group-hover:scale-105 transition-transform">
-                      {r.company ? r.company.charAt(0).toUpperCase() : 'C'}
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                          {jobTitle}
-                        </h2>
-                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold flex items-center gap-1">
-                          <Building className="w-3 h-3 text-slate-400" />
-                          {r.company}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-                        <span className="flex items-center gap-1 font-medium">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          {isAdmin
-                            ? <><span>Referring Alumni:</span> <strong className="text-slate-800">{r.alumniId?.name || r.alumniName || 'Alumni'}</strong></>
-                            : isStudent
-                            ? `Referred by: ${r.alumniId?.name || 'Alumni Mentor'}`
-                            : `Audience: All Connected Student Mentees`}
-                        </span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1 font-medium">
-                          <Calendar className="w-3 h-3 text-slate-400" /> {dateStr}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Status Controls */}
-                  <div className="flex flex-wrap items-center gap-3 self-end md:self-center">
-                    {/* Student Status Control: Student controls the status */}
-                    {isStudent && (
-                      <div
-                        className="flex items-center gap-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <span className="text-xs text-slate-500 font-medium">Status:</span>
-                        <Select
-                          value={r.status}
-                          disabled={updatingId === (r.id || r._id)}
-                          onChange={(e) => handleStatusUpdate(r.id || r._id, e.target.value)}
-                          className="text-xs py-1 px-2.5 h-8 w-36 bg-slate-50 border-slate-200 font-medium"
-                        >
-                          <option value="pending">Pending</option>
-                          <option value="shortlisted">Shortlisted</option>
-                          <option value="selected">Selected</option>
-                          <option value="rejected">Rejected</option>
-                        </Select>
-                      </div>
-                    )}
-
-                    {/* Alumni View: Read-only badge (Alumni CANNOT change status) */}
-                    {!isStudent && (
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${statusClass(r.status)}`}>
-                        {getStatusIcon(r.status)}
-                        {r.status}
-                      </span>
-                    )}
-
-                    <span className="text-xs font-medium text-emerald-600 group-hover:underline flex items-center ml-1">
-                      Details <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-                    </span>
-                  </div>
-                </div>
-
-                {/* Visual Recruitment Pipeline Bar */}
-                <div className="bg-slate-50 px-6 py-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-slate-700">Pipeline Stage:</span>
-                    <span className={r.status === 'pending' ? 'text-amber-600 font-bold' : 'text-slate-400'}>
-                      1. Pending Review
-                    </span>
-                    <ArrowRight className="w-3 h-3 text-slate-300" />
-                    <span className={r.status === 'shortlisted' ? 'text-blue-600 font-bold' : 'text-slate-400'}>
-                      2. Shortlisted
-                    </span>
-                    <ArrowRight className="w-3 h-3 text-slate-300" />
-                    <span className={r.status === 'selected' ? 'text-emerald-600 font-bold' : r.status === 'rejected' ? 'text-red-600 font-bold' : 'text-slate-400'}>
-                      3. {r.status === 'rejected' ? 'Rejected' : 'Selected (Offer)'}
-                    </span>
-                  </div>
-
-                  {r.status === 'selected' && (
-                    <span className="font-bold text-emerald-600 flex items-center gap-1">
-                      <Sparkles className="w-3.5 h-3.5" /> Placed!
-                    </span>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Referral Details Modal Dialog */}
-      <Dialog
-        open={!!selectedReferral}
-        onOpenChange={(open) => {
-          if (!open) {
-            setSelectedReferral(null);
-            setCopiedMessage('');
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <BriefcaseBusiness className="w-5 h-5 text-emerald-600" />
-            Referral Details
-          </DialogTitle>
-          <DialogDescription>
-            Complete job and application details for this referral.
-          </DialogDescription>
-        </DialogHeader>
-
-        {selectedReferral && (
-          <DialogContent className="space-y-4">
-            {copiedMessage && (
-              <Alert variant="success" className="py-2">
-                <AlertDescription className="text-xs font-semibold text-emerald-800">
-                  {copiedMessage}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Hiring Company / Organization</span>
-                <p className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <Building className="w-4 h-4 text-slate-400" />
-                  {selectedReferral.company}
-                </p>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Job Title / Position</span>
-                <p className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                  <BriefcaseBusiness className="w-4 h-4 text-emerald-600" />
-                  {selectedReferral.jobTitle || selectedReferral.role}
-                </p>
-              </div>
-            </div>
-
-            {/* Application Link Section with Copy and Open buttons */}
-            <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase">Link to Apply for Job</span>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <div className="text-xs font-mono text-slate-700 break-all bg-white px-3 py-2 rounded-lg border border-slate-200 flex-1">
-                  {selectedReferral.applicationLink && selectedReferral.applicationLink.trim()
-                    ? selectedReferral.applicationLink
-                    : 'Application link not specified'}
-                </div>
-                {selectedReferral.applicationLink && selectedReferral.applicationLink.trim() && (
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleCopyLink(selectedReferral.applicationLink)}
-                      className="text-xs h-8 flex items-center gap-1"
-                    >
-                      <Copy className="w-3.5 h-3.5" /> Copy Link
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleOpenLink(selectedReferral.applicationLink)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Open Application
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Referred By</span>
-                <p className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                  <User className="w-3.5 h-3.5 text-slate-400" />
-                  {selectedReferral.alumniId?.name || 'Alumni Mentor'}
-                </p>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Referral Date</span>
-                <p className="text-xs font-bold text-slate-800 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                  {selectedReferral.date ? new Date(selectedReferral.date).toLocaleDateString('en-GB') : 'Recent'}
-                </p>
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1">
-                <span className="text-xs font-semibold text-slate-400 uppercase">Current Status</span>
-                {isStudent ? (
-                  <Select
-                    value={selectedReferral.status}
-                    disabled={updatingId === (selectedReferral.id || selectedReferral._id)}
-                    onChange={(e) => handleStatusUpdate(selectedReferral.id || selectedReferral._id, e.target.value)}
-                    className="text-xs py-0.5 px-2 h-7 bg-white border-slate-200 font-semibold"
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="shortlisted">Shortlisted</option>
-                    <option value="selected">Selected</option>
-                    <option value="rejected">Rejected</option>
-                  </Select>
-                ) : (
-                  <div>
-                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${statusClass(selectedReferral.status)}`}>
-                      {getStatusIcon(selectedReferral.status)}
-                      {selectedReferral.status}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </DialogContent>
         )}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setSelectedReferral(null)} className="text-xs">
-            Close
-          </Button>
-        </DialogFooter>
-      </Dialog>
+        <div className="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['all', ...PIPELINE_STATUSES].map((tab) => {
+              const key = tab.toLowerCase();
+              const active = activeTab === key;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(key)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-[#C9A46B] text-[#0D0C0B]'
+                      : 'bg-[#1B1815] text-[#B8AFA2] hover:text-[#F5EFE6]'
+                  }`}
+                >
+                  {tab}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeRole === 'alumni' &&
+            (onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('submit-referral')}
+                className="liquid-glass-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-[#E2C899]" />
+                <span>Post Referral</span>
+              </button>
+            ) : (
+              <Link
+                to="/referrals/submit"
+                className="liquid-glass-btn inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold"
+              >
+                <Plus className="w-4 h-4 text-[#E2C899]" />
+                <span>Post Referral</span>
+              </Link>
+            ))}
+        </div>
+
+        {loading ? (
+          <LoadingSpinner message="Loading live referrals board..." />
+        ) : error ? (
+          <ErrorAlert message={error} onRetry={load} />
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <div className="xl:col-span-4">
+              <Telemetry3DPrism
+                data={pipelinePrism}
+                title="3D Referral Funnel"
+                subtitle="Click a stage prism to filter referrals"
+                valueLabel="Referrals"
+                selectedKey={activeTab !== 'all' ? activeTab : null}
+                onSelectBar={(bar) => setActiveTab(String(bar.key).toLowerCase())}
+                height={310}
+              />
+            </div>
+
+            <div className="xl:col-span-8">
+              {filteredItems.length === 0 ? (
+                <div className="surface-card p-10 text-center text-xs text-[#827A6E]">
+                  No referrals match the selected status filter.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredItems.map((ref) => {
+                    const id = ref._id || ref.id;
+                    const statusStr = String(ref.status || 'Posted');
+                    const statusStyle =
+                      STATUS_STYLE[statusStr.toLowerCase()] || STATUS_STYLE.posted;
+
+                    return (
+                      <div
+                        key={id}
+                        className="surface-card-interactive p-5 flex flex-col justify-between gap-4"
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2 mb-3">
+                            <div className="min-w-0">
+                              <h3 className="font-serif-editorial text-xl text-[#F5EFE6] truncate">
+                                {ref.jobTitle || ref.role}
+                              </h3>
+                              <div className="flex items-center gap-1.5 text-xs font-medium text-[#C9A46B] mt-0.5">
+                                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{ref.company}</span>
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded border shrink-0 ${statusStyle}`}
+                            >
+                              {statusStr}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1 text-xs text-[#B8AFA2]">
+                            <div className="flex items-center gap-1.5">
+                              <User className="w-3.5 h-3.5 text-[#827A6E] shrink-0" />
+                              <span>
+                                Referred by {ref.alumniId?.name || ref.alumniName || 'Alumni Fellow'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 font-mono-data text-[11px] text-[#827A6E]">
+                              <Calendar className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {ref.createdAt ? new Date(ref.createdAt).toLocaleDateString() : 'Active'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#C9A46B]/12">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedReferral(ref)}
+                            className="px-3 py-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#181512] hover:border-[#C9A46B]/45 text-xs font-medium text-[#F5EFE6] cursor-pointer"
+                          >
+                            Details
+                          </button>
+
+                          <div className="flex items-center gap-1.5">
+                            {ref.applicationLink && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyLink(ref.applicationLink)}
+                                  title="Copy Link"
+                                  className="p-1.5 rounded-lg border border-[#C9A46B]/22 hover:border-[#C9A46B]/45 text-[#B8AFA2] cursor-pointer"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <a
+                                  href={ref.applicationLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#3C7F5D] hover:bg-[#316B4E] text-[#F5EFE6] text-xs font-semibold"
+                                >
+                                  <span>Apply</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </main>
+
+      {selectedReferral && (
+        <div
+          className="fixed inset-0 z-50 bg-[#050504]/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="surface-card max-w-md w-full p-6 border-[#C9A46B]/30 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-serif-editorial text-2xl text-[#F5EFE6]">
+                  {selectedReferral.jobTitle || selectedReferral.role}
+                </h3>
+                <p className="text-xs text-[#C9A46B] font-semibold">{selectedReferral.company}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedReferral(null)}
+                className="p-1.5 rounded-lg text-[#827A6E] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {selectedReferral.notes && (
+              <p className="text-xs text-[#B8AFA2] bg-[#11100E] p-3 rounded-xl border border-[#C9A46B]/16">
+                {selectedReferral.notes}
+              </p>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-[#B8AFA2] mb-1.5">
+                Update Application Status
+              </label>
+              <select
+                disabled={updatingId === (selectedReferral._id || selectedReferral.id)}
+                value={selectedReferral.status || 'Posted'}
+                onChange={(e) =>
+                  handleStatusUpdate(selectedReferral._id || selectedReferral.id, e.target.value)
+                }
+                className="w-full h-10 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#1B1815] text-xs font-semibold text-[#F5EFE6]"
+              >
+                {PIPELINE_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#C9A46B]/14">
+              {selectedReferral.applicationLink && (
+                <a
+                  href={selectedReferral.applicationLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3C7F5D] text-[#F5EFE6] text-xs font-semibold"
+                >
+                  <Briefcase className="w-3.5 h-3.5" />
+                  <span>Open Career Portal</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedReferral(null)}
+                className="liquid-glass-btn px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

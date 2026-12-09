@@ -16,7 +16,10 @@ export function Tabs({ defaultValue, value, onValueChange, className = '', child
 
 export function TabsList({ className = '', children }) {
   return (
-    <div className={`inline-flex items-center justify-center rounded-2xl bg-white p-1.5 border border-slate-200 shadow-xs gap-1.5 ${className}`}>
+    <div
+      role="tablist"
+      className={`inline-flex flex-wrap items-center rounded-xl bg-[#1A1714] p-1 border border-[#C9A46B]/18 gap-1 ${className}`}
+    >
       {children}
     </div>
   );
@@ -31,12 +34,14 @@ export function TabsTrigger({ value, className = '', children, disabled = false 
   return (
     <button
       type="button"
+      role="tab"
+      aria-selected={isActive}
       disabled={disabled}
       onClick={() => context.changeValue(value)}
-      className={`inline-flex items-center justify-center whitespace-nowrap rounded-xl px-4 py-2 text-xs font-bold transition-all focus:outline-none cursor-pointer disabled:pointer-events-none disabled:opacity-50 ${
+      className={`inline-flex items-center justify-center whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:pointer-events-none disabled:opacity-50 ${
         isActive
-          ? 'bg-[#0F4C81] text-white shadow-xs'
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          ? 'bg-[#C9A46B] text-[#0D0C0B]'
+          : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
       } ${className}`}
     >
       {children}
@@ -47,8 +52,11 @@ export function TabsTrigger({ value, className = '', children, disabled = false 
 export function TabsContent({ value, className = '', children }) {
   const context = useContext(TabsContext);
   if (!context) throw new Error('TabsContent must be used within Tabs');
-
   if (context.activeValue !== value) return null;
 
-  return <div className={`focus:outline-none ${className}`}>{children}</div>;
+  return (
+    <div role="tabpanel" className={`focus:outline-none ${className}`}>
+      {children}
+    </div>
+  );
 }

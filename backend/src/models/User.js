@@ -86,6 +86,20 @@ const userSchema = new mongoose.Schema({
   github: {
     type: String,
     default: ''
+  },
+  availability: {
+    type: String,
+    default: 'Available for Mentorship'
+  },
+  mentorshipDomain: {
+    type: String,
+    default: ''
+  },
+  engagementPreferences: {
+    openForMentorship: { type: Boolean, default: true },
+    openForReferrals: { type: Boolean, default: true },
+    openForMockInterviews: { type: Boolean, default: true },
+    openForGuestLectures: { type: Boolean, default: false }
   }
 }, {
   timestamps: true,
