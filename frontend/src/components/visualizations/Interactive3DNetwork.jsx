@@ -1,443 +1,580 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  Box,
   Compass,
-  Maximize2,
-  Pause,
-  Play,
+  Filter,
+  GitBranch,
   RotateCcw,
   Table as TableIcon,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 
-const NODE_COLORS = {
-  hub: 0xe2c899,
-  alumni: 0xc9a46b,
-  company: 0x4e9f76,
-  student: 0xd48c46,
-  department: 0xa8824b,
-  event: 0xe09f67,
-  referral: 0x5da982,
-  mentorship: 0xc9a46b,
+/**
+ * Distinct, WCAG-accessible high-contrast palette on dark obsidian (#0E0D0B / #151311).
+ * Paired with distinct geometric glyphs so color is never the sole indicator.
+ */
+const CATEGORY_META = {
+  hub: {
+    label: 'Command Hub',
+    color: '#E2C899',
+    bg: 'rgba(226, 200, 153, 0.16)',
+    border: 'rgba(226, 200, 153, 0.65)',
+    shape: 'diamond',
+  },
+  department: {
+    label: 'Department',
+    color: '#38BDF8',
+    bg: 'rgba(56, 189, 248, 0.14)',
+    border: 'rgba(56, 189, 248, 0.55)',
+    shape: 'square',
+  },
+  alumni: {
+    label: 'Alumni Fellow',
+    color: '#34D399',
+    bg: 'rgba(52, 211, 153, 0.14)',
+    border: 'rgba(52, 211, 153, 0.55)',
+    shape: 'circle',
+  },
+  student: {
+    label: 'Scholar',
+    color: '#FB923C',
+    bg: 'rgba(251, 146, 60, 0.14)',
+    border: 'rgba(251, 146, 60, 0.55)',
+    shape: 'triangle',
+  },
+  company: {
+    label: 'Company / Referral',
+    color: '#A78BFA',
+    bg: 'rgba(167, 139, 250, 0.14)',
+    border: 'rgba(167, 139, 250, 0.55)',
+    shape: 'hex',
+  },
+  event: {
+    label: 'Campus Event',
+    color: '#F472B6',
+    bg: 'rgba(244, 114, 182, 0.14)',
+    border: 'rgba(244, 114, 182, 0.55)',
+    shape: 'star',
+  },
+  referral: {
+    label: 'Referral',
+    color: '#2DD4BF',
+    bg: 'rgba(45, 212, 191, 0.14)',
+    border: 'rgba(45, 212, 191, 0.55)',
+    shape: 'hex',
+  },
+  mentorship: {
+    label: 'Mentorship',
+    color: '#FACC15',
+    bg: 'rgba(250, 204, 21, 0.14)',
+    border: 'rgba(250, 204, 21, 0.55)',
+    shape: 'circle',
+  },
 };
 
-function buildNodeGeometry(nodes = []) {
-  const count = nodes.length;
-  if (count === 0) return [];
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-  return nodes.map((node, index) => {
-    if (
-      typeof node.x === 'number' &&
-      typeof node.y === 'number' &&
-      typeof node.z === 'number'
-    ) {
-      return { ...node, px: node.x, py: node.y, pz: node.z };
+function getCategoryMeta(type) {
+  return (
+    CATEGORY_META[String(type || '').toLowerCase()] || {
+      label: type || 'Entity',
+      color: '#C9A46B',
+      bg: 'rgba(201, 164, 107, 0.14)',
+      border: 'rgba(201, 164, 107, 0.5)',
+      shape: 'circle',
     }
+  );
+}
 
-    if (index === 0 && node.isCenter) {
-      return { ...node, px: 0, py: 0, pz: 0 };
+function truncateText(str, maxLen = 20) {
+  const s = String(str || '');
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
+
+function renderShapeGlyph(shape, cx, cy, color) {
+  switch (shape) {
+    case 'diamond':
+      return (
+        <polygon
+          points={`${cx},${cy - 6} ${cx + 6},${cy} ${cx},${cy + 6} ${cx - 6},${cy}`}
+          fill={color}
+        />
+      );
+    case 'square':
+      return <rect x={cx - 5} y={cy - 5} width={10} height={10} rx={2} fill={color} />;
+    case 'triangle':
+      return (
+        <polygon
+          points={`${cx},${cy - 5.5} ${cx + 5.5},${cy + 4.5} ${cx - 5.5},${cy + 4.5}`}
+          fill={color}
+        />
+      );
+    case 'hex':
+      return (
+        <polygon
+          points={`${cx - 5.5},${cy} ${cx - 2.8},${cy - 5} ${cx + 2.8},${cy - 5} ${cx + 5.5},${cy} ${cx + 2.8},${cy + 5} ${cx - 2.8},${cy + 5}`}
+          fill={color}
+        />
+      );
+    case 'star':
+      return (
+        <polygon
+          points={`${cx},${cy - 6} ${cx + 1.8},${cy - 1.8} ${cx + 6},${cy - 1.5} ${cx + 2.8},${cy + 1.5} ${cx + 3.8},${cy + 5.8} ${cx},${cy + 3.4} ${cx - 3.8},${cy + 5.8} ${cx - 2.8},${cy + 1.5} ${cx - 6},${cy - 1.5} ${cx - 1.8},${cy - 1.8}`}
+          fill={color}
+        />
+      );
+    default:
+      return <circle cx={cx} cy={cy} r={5} fill={color} />;
+  }
+}
+
+/**
+ * Computes a deterministic, non-overlapping 2D grouped network layout.
+ * - Multi-tier graphs (Hub -> Intermediate Groups -> Leaves) render as a crisp 3-column flow.
+ * - Hub-and-spoke graphs render with the hub centered and peripheral nodes grouped cleanly
+ *   into non-overlapping left/right cluster columns.
+ */
+function computeGroupedLayout(nodes = [], edges = [], baseHeight = 360) {
+  if (!nodes.length) {
+    return { width: 820, height: baseHeight, layoutNodes: [], layoutEdges: [], mode: 'empty' };
+  }
+
+  const nodeById = new Map(nodes.map((n) => [String(n.id), n]));
+  const centerNode = nodes.find((n) => n.isCenter) || nodes[0];
+  const centerId = String(centerNode.id);
+
+  // Build adjacency and parent-child hierarchy from center
+  const neighbors = new Map();
+  nodes.forEach((n) => neighbors.set(String(n.id), new Set()));
+  edges.forEach((e) => {
+    const s = String(e.source);
+    const t = String(e.target);
+    if (nodeById.has(s) && nodeById.has(t) && s !== t) {
+      neighbors.get(s).add(t);
+      neighbors.get(t).add(s);
     }
+  });
 
-    const effectiveIndex = nodes[0]?.isCenter ? index - 1 : index;
-    const effectiveCount = Math.max(1, nodes[0]?.isCenter ? count - 1 : count);
-    const y = effectiveCount === 1 ? 0 : 1 - (effectiveIndex / (effectiveCount - 1)) * 2;
-    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = goldenAngle * effectiveIndex;
-    const shellRadius = node.radius ?? (node.type === 'hub' ? 1.15 : 1.78);
+  // BFS depth from center node
+  const depth = new Map([[centerId, 0]]);
+  const parentOf = new Map();
+  const queue = [centerId];
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    const d = depth.get(curr);
+    for (const nxt of neighbors.get(curr) || []) {
+      if (!depth.has(nxt)) {
+        depth.set(nxt, d + 1);
+        parentOf.set(nxt, curr);
+        queue.push(nxt);
+      }
+    }
+  }
+
+  // Assign depth 1 to any disconnected nodes
+  nodes.forEach((n) => {
+    const id = String(n.id);
+    if (!depth.has(id)) {
+      depth.set(id, 1);
+      parentOf.set(id, centerId);
+    }
+  });
+
+  const maxDepth = Math.max(...Array.from(depth.values()));
+  const tier1 = nodes.filter((n) => depth.get(String(n.id)) === 1);
+  const tier2Plus = nodes.filter((n) => depth.get(String(n.id)) >= 2);
+
+  const NODE_W = 196;
+  const NODE_H = 44;
+  const ROW_GAP = 14;
+  const STEP_Y = NODE_H + ROW_GAP;
+
+  // Multi-tier 3-column grouped hierarchy (e.g., Institution Hub -> Departments -> Alumni & Scholars)
+  if (maxDepth >= 2 && tier2Plus.length > 0) {
+    const W = 900;
+    // Order tier2 leaves directly beneath/grouped by their tier1 parent so edges never cross
+    const orderedLeaves = [];
+    const childrenByParent = new Map();
+    tier1.forEach((t1) => childrenByParent.set(String(t1.id), []));
+    tier2Plus.forEach((leaf) => {
+      const pid = parentOf.get(String(leaf.id));
+      if (childrenByParent.has(pid)) {
+        childrenByParent.get(pid).push(leaf);
+      } else {
+        orderedLeaves.push(leaf);
+      }
+    });
+
+    const groupedTier2 = [];
+    tier1.forEach((t1) => {
+      const kids = childrenByParent.get(String(t1.id)) || [];
+      kids.forEach((k) => groupedTier2.push(k));
+    });
+    orderedLeaves.forEach((l) => groupedTier2.push(l));
+
+    const maxRows = Math.max(tier1.length, groupedTier2.length, 1);
+    const H = Math.max(baseHeight, maxRows * STEP_Y + 92);
+
+    const col0X = 115;
+    const col1X = 435;
+    const col2X = 765;
+
+    const layoutMap = new Map();
+
+    // Center hub
+    layoutMap.set(centerId, {
+      ...centerNode,
+      x: col0X,
+      y: H / 2,
+      w: 190,
+      h: 56,
+      degree: neighbors.get(centerId)?.size || 0,
+      tier: 0,
+    });
+
+    // Tier 2 leaves positioned evenly on right column
+    const t2StartY = (H - groupedTier2.length * STEP_Y + ROW_GAP) / 2 + NODE_H / 2;
+    groupedTier2.forEach((n, idx) => {
+      const id = String(n.id);
+      layoutMap.set(id, {
+        ...n,
+        x: col2X,
+        y: t2StartY + idx * STEP_Y,
+        w: NODE_W,
+        h: NODE_H,
+        degree: neighbors.get(id)?.size || 0,
+        tier: 2,
+      });
+    });
+
+    // Tier 1 groups: align near centroid of their children if they have any, while enforcing minimum gap
+    const t1StartY = (H - tier1.length * STEP_Y + ROW_GAP) / 2 + NODE_H / 2;
+    const rawTier1Y = tier1.map((n, idx) => {
+      const kids = childrenByParent.get(String(n.id)) || [];
+      if (kids.length > 0) {
+        const avgY =
+          kids.reduce((acc, k) => acc + (layoutMap.get(String(k.id))?.y || H / 2), 0) / kids.length;
+        return { n, y: avgY, fallbackIdx: idx };
+      }
+      return { n, y: t1StartY + idx * STEP_Y, fallbackIdx: idx };
+    });
+
+    // Sort by desired Y and push apart to guarantee zero overlap
+    rawTier1Y.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < rawTier1Y.length; i += 1) {
+      if (rawTier1Y[i].y - rawTier1Y[i - 1].y < STEP_Y) {
+        rawTier1Y[i].y = rawTier1Y[i - 1].y + STEP_Y;
+      }
+    }
+    // Re-center vertically if pushed
+    const minT1 = rawTier1Y[0]?.y ?? H / 2;
+    const maxT1 = rawTier1Y[rawTier1Y.length - 1]?.y ?? H / 2;
+    const shift = H / 2 - (minT1 + maxT1) / 2;
+
+    rawTier1Y.forEach(({ n, y }) => {
+      const id = String(n.id);
+      const kids = childrenByParent.get(id) || [];
+      layoutMap.set(id, {
+        ...n,
+        x: col1X,
+        y: Math.max(46, Math.min(H - 46, y + shift)),
+        w: 184,
+        h: NODE_H,
+        degree: neighbors.get(id)?.size || 0,
+        childCount: kids.length,
+        tier: 1,
+      });
+    });
+
+    const layoutNodes = Array.from(layoutMap.values());
+    const layoutEdges = edges
+      .map((e, i) => {
+        const a = layoutMap.get(String(e.source));
+        const b = layoutMap.get(String(e.target));
+        if (!a || !b) return null;
+        return { id: `${e.source}-${e.target}-${i}`, source: a, target: b };
+      })
+      .filter(Boolean);
 
     return {
-      ...node,
-      px: Math.cos(theta) * radiusAtY * shellRadius,
-      py: y * shellRadius,
-      pz: Math.sin(theta) * radiusAtY * shellRadius,
+      width: W,
+      height: H,
+      layoutNodes,
+      layoutEdges,
+      mode: 'hierarchy',
+      colHeaders: [
+        { x: col0X, label: 'Root Hub' },
+        { x: col1X, label: 'Primary Groups' },
+        { x: col2X, label: 'Connected Members' },
+      ],
     };
+  }
+
+  // Single-hub grouped cluster (Left & Right wings sorted by node type so categories stay together)
+  const W = 880;
+  const peripherals = nodes.filter((n) => String(n.id) !== centerId);
+  const typeGroups = new Map();
+  peripherals.forEach((n) => {
+    const t = String(n.type || 'other').toLowerCase();
+    if (!typeGroups.has(t)) typeGroups.set(t, []);
+    typeGroups.get(t).push(n);
   });
+
+  const leftList = [];
+  const rightList = [];
+  const groupEntries = Array.from(typeGroups.entries());
+
+  if (groupEntries.length === 1) {
+    // Split evenly into left & right wings for clean symmetry
+    const all = groupEntries[0][1];
+    all.forEach((item, idx) => {
+      if (idx % 2 === 0) leftList.push(item);
+      else rightList.push(item);
+    });
+  } else {
+    // Balance distinct category groups across left and right wings
+    groupEntries.forEach(([, list]) => {
+      if (leftList.length <= rightList.length) leftList.push(...list);
+      else rightList.push(...list);
+    });
+  }
+
+  const maxSide = Math.max(leftList.length, rightList.length, 1);
+  const H = Math.max(baseHeight, maxSide * STEP_Y + 90);
+  const layoutMap = new Map();
+
+  const centerX = W / 2;
+  const centerY = H / 2;
+  layoutMap.set(centerId, {
+    ...centerNode,
+    x: centerX,
+    y: centerY,
+    w: 204,
+    h: 58,
+    degree: neighbors.get(centerId)?.size || 0,
+    tier: 0,
+  });
+
+  const placeWing = (list, xPos, side) => {
+    const startY = (H - list.length * STEP_Y + ROW_GAP) / 2 + NODE_H / 2;
+    list.forEach((n, idx) => {
+      const id = String(n.id);
+      layoutMap.set(id, {
+        ...n,
+        x: xPos,
+        y: startY + idx * STEP_Y,
+        w: NODE_W,
+        h: NODE_H,
+        degree: neighbors.get(id)?.size || 0,
+        side,
+        tier: 1,
+      });
+    });
+  };
+
+  placeWing(leftList, 130, 'left');
+  placeWing(rightList, W - 130, 'right');
+
+  const layoutNodes = Array.from(layoutMap.values());
+  const layoutEdges = edges
+    .map((e, i) => {
+      const a = layoutMap.get(String(e.source));
+      const b = layoutMap.get(String(e.target));
+      if (!a || !b) return null;
+      return { id: `${e.source}-${e.target}-${i}`, source: a, target: b };
+    })
+    .filter(Boolean);
+
+  return {
+    width: W,
+    height: H,
+    layoutNodes,
+    layoutEdges,
+    mode: 'cluster',
+    colHeaders: [],
+  };
 }
 
 export default function Interactive3DNetwork({
   nodes = [],
   edges = [],
-  title = 'Three.js Fellowship Constellation',
-  subtitle = 'Drag to orbit · Scroll or use controls to inspect spatial connections',
+  title = 'Grouped Network Overview',
+  subtitle = 'Click any node to inspect details or filter related records',
   height = 400,
   selectedNodeId = null,
   onSelectNode = null,
   showTableToggle = true,
   className = '',
 }) {
-  const mountRef = useRef(null);
-  const rotationRef = useRef({ x: 0.22, y: 0.48 });
-  const velocityRef = useRef({ vx: 0, vy: 0 });
-  const dragRef = useRef({ active: false, lastX: 0, lastY: 0, moved: false });
-  const hoveredIdRef = useRef(null);
-  const labelRefs = useRef(new Map());
+  const containerRef = useRef(null);
+  const panDragRef = useRef({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
 
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-  const [autoRotate, setAutoRotate] = useState(true);
   const [zoom, setZoom] = useState(1);
-  const [hoveredNode, setHoveredNode] = useState(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [activeCategory, setActiveCategory] = useState('all');
+  const [hoveredNodeId, setHoveredNodeId] = useState(null);
   const [internalSelectedId, setInternalSelectedId] = useState(null);
-  const [viewMode, setViewMode] = useState('3d');
-  const [webglError, setWebglError] = useState(false);
+  const [viewMode, setViewMode] = useState('graph');
+  const [tableSearch, setTableSearch] = useState('');
 
   const activeSelectedId = selectedNodeId ?? internalSelectedId;
-  const positionedNodes = useMemo(() => buildNodeGeometry(nodes), [nodes]);
 
-  const selectedNode = useMemo(
-    () => positionedNodes.find((n) => String(n.id) === String(activeSelectedId)) || null,
-    [positionedNodes, activeSelectedId]
+  const cleanTitle = useMemo(
+    () => String(title || '').replace(/^3D\s+/i, '').replace(/Three\.js\s*/gi, ''),
+    [title]
+  );
+  const cleanSubtitle = useMemo(
+    () =>
+      String(subtitle || '')
+        .replace(/Three\.js\s*/gi, '')
+        .replace(/\bin 3D\b/gi, 'visually'),
+    [subtitle]
   );
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => {
-      setPrefersReducedMotion(mq.matches);
-      if (mq.matches) setAutoRotate(false);
-    };
-    sync();
-    mq.addEventListener?.('change', sync);
-    return () => mq.removeEventListener?.('change', sync);
-  }, []);
-
-  useEffect(() => {
-    if (viewMode !== '3d') return;
-    const container = mountRef.current;
-    if (!container) return;
-
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    } catch {
-      setWebglError(true);
-      return;
-    }
-
-    const width = Math.max(280, container.clientWidth || 600);
-    const h = height;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, h);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, width / h, 0.1, 100);
-    camera.position.set(0, 0, 5.4 / zoom);
-
-    // Warm Editorial Three-Point Lighting
-    const ambient = new THREE.AmbientLight(0xf5efe6, 0.72);
-    scene.add(ambient);
-
-    const keyLight = new THREE.DirectionalLight(0xe2c899, 1.45);
-    keyLight.position.set(4, 5, 5);
-    scene.add(keyLight);
-
-    const rimLight = new THREE.PointLight(0xc9a46b, 1.1, 18);
-    rimLight.position.set(-4, -3, 3);
-    scene.add(rimLight);
-
-    const group = new THREE.Group();
-    scene.add(group);
-
-    // Architectural Geodesic Wireframe Shell
-    const shellGeom = new THREE.SphereGeometry(1.92, 24, 16);
-    const wireGeom = new THREE.WireframeGeometry(shellGeom);
-    const wireMat = new THREE.LineBasicMaterial({
-      color: 0xc9a46b,
-      transparent: true,
-      opacity: 0.09,
+  // Category counts for legend and filtering
+  const categorySummary = useMemo(() => {
+    const counts = new Map();
+    nodes.forEach((n) => {
+      const t = String(n.type || 'other').toLowerCase();
+      counts.set(t, (counts.get(t) || 0) + 1);
     });
-    const shellWire = new THREE.LineSegments(wireGeom, wireMat);
-    group.add(shellWire);
+    return Array.from(counts.entries()).map(([type, count]) => ({
+      type,
+      count,
+      ...getCategoryMeta(type),
+    }));
+  }, [nodes]);
 
-    // Equatorial bronze orbital ring
-    const ringGeom = new THREE.TorusGeometry(1.94, 0.008, 8, 96);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xc9a46b,
-      transparent: true,
-      opacity: 0.26,
+  const layout = useMemo(
+    () => computeGroupedLayout(nodes, edges, Math.max(320, height)),
+    [nodes, edges, height]
+  );
+
+  // Connected neighbor lookup for focus path highlighting
+  const connectedToActive = useMemo(() => {
+    const focusId = hoveredNodeId ?? activeSelectedId;
+    if (!focusId) return null;
+    const set = new Set([String(focusId)]);
+    layout.layoutEdges.forEach((e) => {
+      if (String(e.source.id) === String(focusId)) set.add(String(e.target.id));
+      if (String(e.target.id) === String(focusId)) set.add(String(e.source.id));
     });
-    const ringMesh = new THREE.Mesh(ringGeom, ringMat);
-    ringMesh.rotation.x = Math.PI / 2.2;
-    group.add(ringMesh);
+    return set;
+  }, [hoveredNodeId, activeSelectedId, layout.layoutEdges]);
 
-    // Nodes
-    const nodePosMap = new Map();
-    const interactableMeshes = [];
-    const sphereGeomCache = new Map();
-
-    positionedNodes.forEach((node) => {
-      const r = node.isCenter ? 0.16 : node.type === 'hub' ? 0.12 : 0.088;
-      if (!sphereGeomCache.has(r)) sphereGeomCache.set(r, new THREE.SphereGeometry(r, 24, 24));
-
-      const isSelected = String(node.id) === String(activeSelectedId);
-      const baseHex = NODE_COLORS[node.type] || 0xc9a46b;
-      const mat = new THREE.MeshStandardMaterial({
-        color: isSelected ? 0xf5efe6 : baseHex,
-        emissive: isSelected ? 0xc9a46b : baseHex,
-        emissiveIntensity: isSelected ? 0.55 : node.isCenter ? 0.32 : 0.16,
-        roughness: 0.28,
-        metalness: 0.65,
-      });
-
-      const mesh = new THREE.Mesh(sphereGeomCache.get(r), mat);
-      mesh.position.set(node.px, node.py, node.pz);
-      mesh.userData = { node };
-      group.add(mesh);
-      interactableMeshes.push(mesh);
-      nodePosMap.set(String(node.id), new THREE.Vector3(node.px, node.py, node.pz));
-    });
-
-    // Edge Links
-    const edgePositions = [];
-    edges.forEach((edge) => {
-      const a = nodePosMap.get(String(edge.source));
-      const b = nodePosMap.get(String(edge.target));
-      if (a && b) {
-        edgePositions.push(a.x, a.y, a.z, b.x, b.y, b.z);
-      }
-    });
-
-    let edgeGeom;
-    let edgeMat;
-    if (edgePositions.length > 0) {
-      edgeGeom = new THREE.BufferGeometry();
-      edgeGeom.setAttribute('position', new THREE.Float32BufferAttribute(edgePositions, 3));
-      edgeMat = new THREE.LineBasicMaterial({
-        color: 0xc9a46b,
-        transparent: true,
-        opacity: 0.28,
-      });
-      group.add(new THREE.LineSegments(edgeGeom, edgeMat));
-    }
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const tmpVec = new THREE.Vector3();
-
-    const updateProjectedLabels = (curW, curH) => {
-      group.updateMatrixWorld();
-      interactableMeshes.forEach((mesh) => {
-        const n = mesh.userData.node;
-        const el = labelRefs.current.get(String(n.id));
-        if (!el) return;
-
-        tmpVec.copy(mesh.position).applyMatrix4(group.matrixWorld);
-        const worldZ = tmpVec.z;
-        tmpVec.project(camera);
-
-        const sx = (tmpVec.x * 0.5 + 0.5) * curW;
-        const sy = (-tmpVec.y * 0.5 + 0.5) * curH;
-        const isSelected = String(n.id) === String(activeSelectedId);
-        const isHovered = String(n.id) === String(hoveredIdRef.current);
-        const visible = worldZ > -0.35 || n.isCenter || isSelected || isHovered;
-
-        el.style.transform = `translate(${sx + 10}px, ${sy - 10}px)`;
-        el.style.opacity = visible ? (worldZ > 0.15 || isSelected || isHovered ? '1' : '0.72') : '0';
-      });
-    };
-
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(280, container.clientWidth || 600);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
-    resizeObserver?.observe(container);
-
-    const hitTest = (clientX, clientY) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(interactableMeshes, false);
-      return hits.length > 0 ? hits[0].object.userData.node : null;
-    };
-
-    const onPointerDown = (e) => {
-      dragRef.current = { active: true, lastX: e.clientX, lastY: e.clientY, moved: false };
-      renderer.domElement.setPointerCapture?.(e.pointerId);
-    };
-
-    const onPointerMove = (e) => {
-      if (dragRef.current.active) {
-        const dx = e.clientX - dragRef.current.lastX;
-        const dy = e.clientY - dragRef.current.lastY;
-        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) dragRef.current.moved = true;
-        rotationRef.current.y += dx * 0.0065;
-        rotationRef.current.x = Math.max(-1.2, Math.min(1.2, rotationRef.current.x + dy * 0.0065));
-        velocityRef.current = { vx: dx * 0.0007, vy: dy * 0.0007 };
-        dragRef.current.lastX = e.clientX;
-        dragRef.current.lastY = e.clientY;
-        return;
-      }
-
-      const hit = hitTest(e.clientX, e.clientY);
-      const nextId = hit ? hit.id : null;
-      if (nextId !== hoveredIdRef.current) {
-        hoveredIdRef.current = nextId;
-        setHoveredNode(hit);
-        renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
-      }
-    };
-
-    const onPointerUp = (e) => {
-      const moved = dragRef.current.moved;
-      dragRef.current.active = false;
-      if (!moved) {
-        const hit = hitTest(e.clientX, e.clientY);
-        if (hit) {
-          setInternalSelectedId(hit.id);
-          onSelectNode?.(hit);
-        }
-      }
-    };
-
-    const dom = renderer.domElement;
-    dom.addEventListener('pointerdown', onPointerDown);
-    dom.addEventListener('pointermove', onPointerMove);
-    dom.addEventListener('pointerup', onPointerUp);
-
-    let rafId = 0;
-    const animate = () => {
-      if (!dragRef.current.active) {
-        if (autoRotate && !prefersReducedMotion) {
-          rotationRef.current.y += 0.003;
-        }
-        rotationRef.current.y += velocityRef.current.vx;
-        rotationRef.current.x = Math.max(
-          -1.2,
-          Math.min(1.2, rotationRef.current.x + velocityRef.current.vy)
-        );
-        velocityRef.current.vx *= 0.92;
-        velocityRef.current.vy *= 0.92;
-      }
-
-      group.rotation.x = rotationRef.current.x;
-      group.rotation.y = rotationRef.current.y;
-      camera.position.z += (5.4 / zoom - camera.position.z) * 0.14;
-
-      const curW = Math.max(280, container.clientWidth || width);
-      renderer.render(scene, camera);
-      updateProjectedLabels(curW, h);
-      rafId = window.requestAnimationFrame(animate);
-    };
-    rafId = window.requestAnimationFrame(animate);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      resizeObserver?.disconnect();
-      dom.removeEventListener('pointerdown', onPointerDown);
-      dom.removeEventListener('pointermove', onPointerMove);
-      dom.removeEventListener('pointerup', onPointerUp);
-      shellGeom.dispose();
-      wireGeom.dispose();
-      wireMat.dispose();
-      ringGeom.dispose();
-      ringMat.dispose();
-      edgeGeom?.dispose();
-      edgeMat?.dispose();
-      sphereGeomCache.forEach((g) => g.dispose());
-      interactableMeshes.forEach((m) => m.material.dispose());
-      renderer.dispose();
-    };
-  }, [
-    positionedNodes,
-    edges,
-    height,
-    zoom,
-    autoRotate,
-    prefersReducedMotion,
-    activeSelectedId,
-    viewMode,
-    onSelectNode,
-  ]);
-
-  const handleKeyDown = (e) => {
-    if (viewMode !== '3d') return;
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      rotationRef.current.y -= 0.16;
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      rotationRef.current.y += 0.16;
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      rotationRef.current.x = Math.max(-1.2, rotationRef.current.x - 0.12);
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      rotationRef.current.x = Math.min(1.2, rotationRef.current.x + 0.12);
-    } else if (e.key === '+' || e.key === '=') {
-      e.preventDefault();
-      setZoom((z) => Math.min(1.65, Number((z + 0.15).toFixed(2))));
-    } else if (e.key === '-') {
-      e.preventDefault();
-      setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))));
-    } else if (e.key === '0') {
-      e.preventDefault();
-      rotationRef.current = { x: 0.22, y: 0.48 };
-      setZoom(1);
-    }
-  };
+  const activeNode = useMemo(() => {
+    const id = hoveredNodeId ?? activeSelectedId;
+    if (!id) return null;
+    return layout.layoutNodes.find((n) => String(n.id) === String(id)) || null;
+  }, [hoveredNodeId, activeSelectedId, layout.layoutNodes]);
 
   const resetView = () => {
-    rotationRef.current = { x: 0.22, y: 0.48 };
-    velocityRef.current = { vx: 0, vy: 0 };
     setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setActiveCategory('all');
+    setHoveredNodeId(null);
+    setInternalSelectedId(null);
   };
+
+  const handleKeyDown = (e) => {
+    if (viewMode !== 'graph') return;
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))));
+    } else if (e.key === '-') {
+      e.preventDefault();
+      setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))));
+    } else if (e.key === '0') {
+      e.preventDefault();
+      resetView();
+    }
+  };
+
+  const handleWheel = (e) => {
+    if (viewMode !== 'graph') return;
+    if (e.ctrlKey || Math.abs(e.deltaY) > 0) {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom((z) => Math.max(0.75, Math.min(1.8, Number((z + delta).toFixed(2)))));
+    }
+  };
+
+  const startPan = (e) => {
+    if (e.target.closest('[data-node-interactive="true"]')) return;
+    panDragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+  };
+
+  const movePan = (e) => {
+    if (!panDragRef.current.active) return;
+    const dx = e.clientX - panDragRef.current.startX;
+    const dy = e.clientY - panDragRef.current.startY;
+    setPan({ x: panDragRef.current.origX + dx, y: panDragRef.current.origY + dy });
+  };
+
+  const endPan = () => {
+    panDragRef.current.active = false;
+  };
+
+  const filteredTableNodes = useMemo(() => {
+    return nodes.filter((n) => {
+      const catOk =
+        activeCategory === 'all' || String(n.type || '').toLowerCase() === activeCategory;
+      const q = tableSearch.trim().toLowerCase();
+      const searchOk =
+        !q ||
+        String(n.label || '').toLowerCase().includes(q) ||
+        String(n.badge || '').toLowerCase().includes(q) ||
+        String(n.meta || '').toLowerCase().includes(q);
+      return catOk && searchOk;
+    });
+  }, [nodes, activeCategory, tableSearch]);
 
   return (
     <div className={`surface-card overflow-hidden ${className}`}>
-      {/* Control Header */}
+      {/* Header Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-[#C9A46B]/14 bg-[#191613]">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Compass className="w-4 h-4 text-[#C9A46B] shrink-0" aria-hidden="true" />
-            <h3 className="font-serif-editorial text-lg text-[#F5EFE6] truncate">{title}</h3>
+            <GitBranch className="w-4 h-4 text-[#C9A46B] shrink-0" aria-hidden="true" />
+            <h3 className="font-serif-editorial text-lg text-[#F5EFE6] truncate">
+              {cleanTitle}
+            </h3>
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono-data font-semibold bg-[#C9A46B]/12 text-[#E2C899] border border-[#C9A46B]/25">
+              {nodes.length} nodes · {edges.length} links
+            </span>
           </div>
-          {subtitle && (
-            <p className="text-xs text-[#827A6E] mt-0.5 truncate">{subtitle}</p>
+          {cleanSubtitle && (
+            <p className="text-xs text-[#827A6E] mt-0.5 truncate">{cleanSubtitle}</p>
           )}
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {viewMode === '3d' && !webglError && (
+          {viewMode === 'graph' && (
             <>
               <button
                 type="button"
-                onClick={() => setAutoRotate((v) => !v)}
-                aria-label={autoRotate ? 'Pause 3D orbit' : 'Resume 3D orbit'}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[#C9A46B]/22 bg-[#141210] text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
-              >
-                {autoRotate ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{autoRotate ? 'Pause' : 'Orbit'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(1.65, Number((z + 0.15).toFixed(2))))}
-                aria-label="Zoom in"
-                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
+                onClick={() => setZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}
+                aria-label="Zoom in network"
+                title="Zoom in (+)"
+                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
 
+              <span className="px-1.5 font-mono-data text-[11px] text-[#B8AFA2] select-none">
+                {Math.round(zoom * 100)}%
+              </span>
+
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
-                aria-label="Zoom out"
-                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
+                onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))))}
+                aria-label="Zoom out network"
+                title="Zoom out (-)"
+                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -445,10 +582,12 @@ export default function Interactive3DNetwork({
               <button
                 type="button"
                 onClick={resetView}
-                aria-label="Reset camera"
-                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
+                aria-label="Reset network view and filters"
+                title="Reset view (0)"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[11px] font-medium text-[#B8AFA2] hover:text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
+                <RotateCcw className="w-3 h-3" />
+                <span className="hidden sm:inline">Reset</span>
               </button>
             </>
           )}
@@ -456,18 +595,18 @@ export default function Interactive3DNetwork({
           {showTableToggle && (
             <button
               type="button"
-              onClick={() => setViewMode((m) => (m === '3d' ? 'table' : '3d'))}
+              onClick={() => setViewMode((m) => (m === 'graph' ? 'table' : 'graph'))}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#C9A46B]/30 bg-[#141210] text-[#E2C899] hover:border-[#C9A46B] cursor-pointer"
             >
-              {viewMode === '3d' ? (
+              {viewMode === 'graph' ? (
                 <>
                   <TableIcon className="w-3.5 h-3.5" />
                   <span>Index</span>
                 </>
               ) : (
                 <>
-                  <Box className="w-3.5 h-3.5" />
-                  <span>3D View</span>
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Network</span>
                 </>
               )}
             </button>
@@ -475,104 +614,403 @@ export default function Interactive3DNetwork({
         </div>
       </div>
 
-      {/* Viewport or Accessible Index */}
-      {viewMode === '3d' && !webglError ? (
+      {/* Interactive Category Legend & Filter Bar */}
+      {categorySummary.length > 1 && (
+        <div className="px-5 py-2.5 border-b border-[#C9A46B]/10 bg-[#141210] flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#827A6E] mr-1">
+            <Filter className="w-3 h-3 text-[#C9A46B]" aria-hidden="true" />
+            Filter:
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveCategory('all')}
+            aria-pressed={activeCategory === 'all'}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+              activeCategory === 'all'
+                ? 'bg-[#C9A46B] text-[#0D0C0B] border-[#C9A46B] font-semibold'
+                : 'bg-[#191613] text-[#B8AFA2] border-[#C9A46B]/18 hover:text-[#F5EFE6]'
+            }`}
+          >
+            All ({nodes.length})
+          </button>
+          {categorySummary.map((cat) => {
+            const isActive = activeCategory === cat.type;
+            return (
+              <button
+                key={cat.type}
+                type="button"
+                onClick={() => setActiveCategory((prev) => (prev === cat.type ? 'all' : cat.type))}
+                aria-pressed={isActive}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
+                  isActive
+                    ? 'text-[#F5EFE6]'
+                    : 'bg-[#191613] text-[#B8AFA2] border-[#C9A46B]/15 hover:border-[#C9A46B]/35 hover:text-[#F5EFE6]'
+                }`}
+                style={
+                  isActive
+                    ? { backgroundColor: cat.bg, borderColor: cat.color, color: '#F5EFE6' }
+                    : undefined
+                }
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: cat.color }}
+                  aria-hidden="true"
+                />
+                <span>
+                  {cat.label} ({cat.count})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Main Content */}
+      {nodes.length === 0 ? (
         <div
-          tabIndex={0}
-          role="img"
-          aria-label={`${title}. Interactive Three.js 3D graph with ${nodes.length} nodes. Use arrow keys to rotate or switch to Index view.`}
-          onKeyDown={handleKeyDown}
-          className="relative w-full bg-[#0E0D0B] overflow-hidden focus:outline-none"
+          className="flex flex-col items-center justify-center text-center p-8 bg-[#0E0D0B] text-[#827A6E]"
           style={{ height }}
         >
-          <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+          <Compass className="w-8 h-8 mb-2 opacity-50 text-[#C9A46B]" />
+          <p className="text-sm font-medium text-[#B8AFA2]">No connection records available yet</p>
+          <p className="text-xs mt-1">
+            Relationships will appear here automatically once records are added.
+          </p>
+        </div>
+      ) : viewMode === 'graph' ? (
+        <div
+          ref={containerRef}
+          tabIndex={0}
+          role="region"
+          aria-label={`${cleanTitle} interactive grouped network diagram with ${nodes.length} nodes and ${edges.length} connections`}
+          onKeyDown={handleKeyDown}
+          onWheel={handleWheel}
+          onPointerDown={startPan}
+          onPointerMove={movePan}
+          onPointerUp={endPan}
+          onPointerLeave={endPan}
+          className="relative w-full bg-[#0E0D0B] overflow-hidden focus:outline-none select-none cursor-grab active:cursor-grabbing"
+          style={{ height }}
+        >
+          {/* Subtle architectural dot grid */}
+          <svg
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            preserveAspectRatio="xMidYMid meet"
+            className="w-full h-full"
+          >
+            <defs>
+              <pattern id="network-dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1" fill="rgba(201, 164, 107, 0.08)" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#network-dot-grid)" />
 
-          {/* 3D Projected Labels Overlay */}
-          <div className="absolute inset-0 pointer-events-none overflow-hidden">
-            {positionedNodes.map((n) => {
-              const isSelected = String(n.id) === String(activeSelectedId);
-              return (
-                <div
-                  key={n.id}
-                  ref={(el) => {
-                    if (el) labelRefs.current.set(String(n.id), el);
-                    else labelRefs.current.delete(String(n.id));
-                  }}
-                  className={`absolute top-0 left-0 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap transition-opacity duration-150 ${
-                    isSelected || n.isCenter
-                      ? 'bg-[#1D1A16]/92 border-[#C9A46B]/60 text-[#F5EFE6]'
-                      : 'bg-[#141210]/82 border-[#C9A46B]/22 text-[#D5CCC0]'
-                  }`}
+            <g
+              transform={`translate(${layout.width / 2 + pan.x}, ${
+                layout.height / 2 + pan.y
+              }) scale(${zoom}) translate(${-layout.width / 2}, ${-layout.height / 2})`}
+              style={{ transition: panDragRef.current.active ? 'none' : 'transform 180ms ease-out' }}
+            >
+              {/* Tier column headers for 3-tier hierarchy */}
+              {layout.colHeaders?.map((hdr) => (
+                <text
+                  key={hdr.label}
+                  x={hdr.x}
+                  y={22}
+                  textAnchor="middle"
+                  fill="#827A6E"
+                  fontSize="10"
+                  fontWeight="600"
+                  letterSpacing="1.4"
                 >
-                  {n.label}
-                </div>
-              );
-            })}
-          </div>
+                  {hdr.label.toUpperCase()}
+                </text>
+              ))}
 
-          {(hoveredNode || selectedNode) && (
-            <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-xs rounded-xl border border-[#C9A46B]/30 bg-[#151311]/92 backdrop-blur-md px-3.5 py-2.5 text-xs pointer-events-none">
-              {(() => {
-                const active = hoveredNode || selectedNode;
+              {/* Smooth Non-Cluttered Bezier Connections */}
+              {layout.layoutEdges.map((edge) => {
+                const sMatch =
+                  activeCategory === 'all' ||
+                  edge.source.isCenter ||
+                  String(edge.source.type).toLowerCase() === activeCategory;
+                const tMatch =
+                  activeCategory === 'all' ||
+                  edge.target.isCenter ||
+                  String(edge.target.type).toLowerCase() === activeCategory;
+                const categoryVisible = sMatch && tMatch;
+
+                const isHighlighted =
+                  connectedToActive &&
+                  connectedToActive.has(String(edge.source.id)) &&
+                  connectedToActive.has(String(edge.target.id));
+
+                let opacity = categoryVisible ? 0.34 : 0.06;
+                if (connectedToActive) {
+                  opacity = isHighlighted ? 0.92 : 0.08;
+                }
+
+                const sX =
+                  layout.mode === 'cluster' && edge.target.side === 'left'
+                    ? edge.source.x - edge.source.w / 2
+                    : layout.mode === 'cluster' && edge.target.side === 'right'
+                    ? edge.source.x + edge.source.w / 2
+                    : edge.source.x + edge.source.w / 2;
+
+                const tX =
+                  layout.mode === 'cluster' && edge.target.side === 'left'
+                    ? edge.target.x + edge.target.w / 2
+                    : layout.mode === 'cluster' && edge.target.side === 'right'
+                    ? edge.target.x - edge.target.w / 2
+                    : edge.target.x - edge.target.w / 2;
+
+                const midX = (sX + tX) / 2;
+                const d = `M ${sX} ${edge.source.y} C ${midX} ${edge.source.y}, ${midX} ${edge.target.y}, ${tX} ${edge.target.y}`;
+                const targetMeta = getCategoryMeta(edge.target.type);
+
                 return (
-                  <div className="space-y-0.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-serif-editorial text-base text-[#F5EFE6] truncate">
-                        {active.label}
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#C9A46B]/20 text-[#E2C899]">
-                        {active.badge || active.type}
-                      </span>
-                    </div>
-                    {active.meta && <p className="text-[#B8AFA2]">{active.meta}</p>}
-                  </div>
+                  <path
+                    key={edge.id}
+                    d={d}
+                    fill="none"
+                    stroke={isHighlighted ? targetMeta.color : '#C9A46B'}
+                    strokeWidth={isHighlighted ? 2.2 : 1.3}
+                    strokeOpacity={opacity}
+                    strokeDasharray={edge.target.tier === 2 ? undefined : undefined}
+                    style={{ transition: 'stroke-opacity 180ms ease, stroke-width 180ms ease' }}
+                  />
                 );
-              })()}
+              })}
+
+              {/* Non-Overlapping Node Pills */}
+              {layout.layoutNodes.map((node) => {
+                const meta = getCategoryMeta(node.type);
+                const isSelected = String(node.id) === String(activeSelectedId);
+                const isHovered = String(node.id) === String(hoveredNodeId);
+                const categoryVisible =
+                  activeCategory === 'all' ||
+                  node.isCenter ||
+                  String(node.type || '').toLowerCase() === activeCategory;
+                const pathActive =
+                  !connectedToActive || connectedToActive.has(String(node.id));
+
+                const nodeOpacity = !categoryVisible ? 0.16 : pathActive ? 1 : 0.25;
+                const rx = node.x - node.w / 2;
+                const ry = node.y - node.h / 2;
+
+                return (
+                  <g
+                    key={node.id}
+                    data-node-interactive="true"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${node.label}, ${meta.label}${node.meta ? `, ${node.meta}` : ''}`}
+                    onMouseEnter={() => setHoveredNodeId(node.id)}
+                    onMouseLeave={() => setHoveredNodeId(null)}
+                    onFocus={() => setHoveredNodeId(node.id)}
+                    onBlur={() => setHoveredNodeId(null)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setInternalSelectedId(node.id);
+                      onSelectNode?.(node);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setInternalSelectedId(node.id);
+                        onSelectNode?.(node);
+                      }
+                    }}
+                    style={{
+                      cursor: 'pointer',
+                      opacity: nodeOpacity,
+                      transition: 'opacity 180ms ease',
+                    }}
+                  >
+                    {/* Active halo */}
+                    {(isSelected || isHovered) && (
+                      <rect
+                        x={rx - 3}
+                        y={ry - 3}
+                        width={node.w + 6}
+                        height={node.h + 6}
+                        rx={13}
+                        fill="none"
+                        stroke={meta.color}
+                        strokeWidth={1.6}
+                        strokeOpacity={0.8}
+                      />
+                    )}
+
+                    {/* Node Card Body */}
+                    <rect
+                      x={rx}
+                      y={ry}
+                      width={node.w}
+                      height={node.h}
+                      rx={10}
+                      fill={isSelected ? '#231E18' : node.isCenter ? '#1E1A14' : '#151311'}
+                      stroke={isSelected || isHovered ? meta.color : meta.border}
+                      strokeWidth={isSelected || node.isCenter ? 1.6 : 1}
+                    />
+
+                    {/* Left Category Accent Bar */}
+                    <rect
+                      x={rx}
+                      y={ry + 6}
+                      width={3.5}
+                      height={node.h - 12}
+                      rx={2}
+                      fill={meta.color}
+                    />
+
+                    {/* Distinct Geometric Shape Marker */}
+                    {renderShapeGlyph(meta.shape, rx + 17, node.y, meta.color)}
+
+                    {/* Primary Label */}
+                    <text
+                      x={rx + 30}
+                      y={node.badge ? node.y - 3 : node.y + 4}
+                      fill="#F5EFE6"
+                      fontSize={node.isCenter ? '12.5' : '11.5'}
+                      fontWeight={node.isCenter || isSelected ? '600' : '500'}
+                    >
+                      {truncateText(node.label, node.isCenter ? 21 : 19)}
+                    </text>
+
+                    {/* Secondary Badge / Metric */}
+                    {node.badge && (
+                      <text
+                        x={rx + 30}
+                        y={node.y + 12}
+                        fill={meta.color}
+                        fontSize="9.5"
+                        fontWeight="600"
+                        letterSpacing="0.4"
+                      >
+                        {truncateText(node.badge, 22)}
+                      </text>
+                    )}
+
+                    {/* Degree / connection count pill on right */}
+                    {node.degree > 0 && (
+                      <g>
+                        <rect
+                          x={rx + node.w - 28}
+                          y={node.y - 9}
+                          width={22}
+                          height={18}
+                          rx={6}
+                          fill="rgba(255,255,255,0.06)"
+                          stroke="rgba(201,164,107,0.22)"
+                          strokeWidth={0.8}
+                        />
+                        <text
+                          x={rx + node.w - 17}
+                          y={node.y + 3.5}
+                          textAnchor="middle"
+                          fill="#E2C899"
+                          fontSize="9.5"
+                          fontWeight="600"
+                        >
+                          {node.degree}
+                        </text>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+
+          {/* Informative Inspector Tooltip */}
+          {activeNode && (
+            <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm rounded-xl border border-[#C9A46B]/35 bg-[#151311]/95 backdrop-blur-md px-3.5 py-2.5 text-xs shadow-2xl pointer-events-none">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-serif-editorial text-base text-[#F5EFE6] truncate">
+                  {activeNode.label}
+                </span>
+                <span
+                  className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded shrink-0"
+                  style={{
+                    backgroundColor: getCategoryMeta(activeNode.type).bg,
+                    color: getCategoryMeta(activeNode.type).color,
+                  }}
+                >
+                  {activeNode.badge || getCategoryMeta(activeNode.type).label}
+                </span>
+              </div>
+              {activeNode.meta && (
+                <p className="text-[#B8AFA2] mt-1 leading-relaxed">{activeNode.meta}</p>
+              )}
+              <div className="flex items-center justify-between gap-3 mt-1.5 pt-1.5 border-t border-[#C9A46B]/14 text-[10px] text-[#827A6E]">
+                <span>
+                  Direct links: <strong className="text-[#E2C899]">{activeNode.degree}</strong>
+                </span>
+                {onSelectNode && <span>Click node to filter or inspect</span>}
+              </div>
             </div>
           )}
 
-          <div className="hidden sm:flex items-center gap-2 absolute top-3 right-3 px-2.5 py-1 rounded-lg border border-[#C9A46B]/20 bg-[#151311]/85 text-[11px] text-[#B8AFA2]">
-            <Maximize2 className="w-3 h-3 text-[#C9A46B]" aria-hidden="true" />
-            <span className="font-mono-data">
-              Three.js · {nodes.length} nodes · {edges.length} links
-            </span>
+          {/* Subtle Interaction Guide */}
+          <div className="hidden sm:block absolute bottom-2.5 right-3 text-[10px] text-[#827A6E] bg-[#151311]/80 px-2.5 py-1 rounded-lg border border-[#C9A46B]/14 pointer-events-none">
+            Hover to trace links · Scroll/± to zoom · Drag to pan · Click node to inspect
           </div>
         </div>
       ) : (
-        <div className="p-4 max-h-[420px] overflow-auto bg-[#12100E]">
+        <div className="p-4 max-h-[440px] overflow-auto bg-[#12100E] space-y-3">
+          <input
+            type="text"
+            value={tableSearch}
+            onChange={(e) => setTableSearch(e.target.value)}
+            placeholder="Filter network index by name, category, or detail..."
+            aria-label="Filter network index"
+            className="w-full h-9 px-3 rounded-xl border border-[#C9A46B]/22 bg-[#181512] text-xs text-[#F5EFE6] placeholder:text-[#6B645A] focus:border-[#C9A46B] focus:outline-none"
+          />
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[#C9A46B]/16 text-[#827A6E]">
-                <th className="py-2 px-3 uppercase tracking-wider">Node</th>
+                <th className="py-2 px-3 uppercase tracking-wider">Entity</th>
                 <th className="py-2 px-3 uppercase tracking-wider">Category</th>
                 <th className="py-2 px-3 uppercase tracking-wider">Details</th>
                 {onSelectNode && <th className="py-2 px-3 uppercase text-right">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#C9A46B]/10">
-              {nodes.map((node) => (
-                <tr key={node.id}>
-                  <td className="py-2.5 px-3 font-medium text-[#F5EFE6]">{node.label}</td>
-                  <td className="py-2.5 px-3 uppercase text-[11px] text-[#C9A46B]">
-                    {node.badge || node.type}
-                  </td>
-                  <td className="py-2.5 px-3 text-[#B8AFA2]">{node.meta || '—'}</td>
-                  {onSelectNode && (
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInternalSelectedId(node.id);
-                          onSelectNode(node);
-                        }}
-                        className="text-[#E2C899] hover:underline font-medium cursor-pointer"
-                      >
-                        Inspect
-                      </button>
+              {filteredTableNodes.map((node) => {
+                const cat = getCategoryMeta(node.type);
+                return (
+                  <tr key={node.id} className="hover:bg-[#191613]">
+                    <td className="py-2.5 px-3 font-medium text-[#F5EFE6]">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: cat.color }}
+                        />
+                        <span>{node.label}</span>
+                      </div>
                     </td>
-                  )}
-                </tr>
-              ))}
+                    <td className="py-2.5 px-3 uppercase text-[11px]" style={{ color: cat.color }}>
+                      {node.badge || cat.label}
+                    </td>
+                    <td className="py-2.5 px-3 text-[#B8AFA2]">{node.meta || '—'}</td>
+                    {onSelectNode && (
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInternalSelectedId(node.id);
+                            onSelectNode(node);
+                          }}
+                          className="text-[#E2C899] hover:underline font-medium cursor-pointer"
+                        >
+                          Inspect
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

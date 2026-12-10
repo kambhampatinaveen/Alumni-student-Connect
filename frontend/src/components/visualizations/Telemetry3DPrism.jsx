@@ -1,239 +1,210 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
-import { BarChart3, Box, RotateCcw, Table as TableIcon } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowDownUp,
+  BarChart3,
+  Box,
+  Filter,
+  RotateCcw,
+  Table as TableIcon,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 
-const BRONZE_HEX = [0xc9a46b, 0xe2c899, 0xa8824b, 0x4e9f76, 0xd48c46, 0x8c6a3b];
-const BRONZE_CSS = ['#C9A46B', '#E2C899', '#A8824B', '#4E9F76', '#D48C46', '#8C6A3B'];
+const HIGH_CONTRAST_PALETTE = [
+  { main: '#38BDF8', top: '#7DD3FC', side: '#0284C7' }, // Sky Blue
+  { main: '#34D399', top: '#6EE7B7', side: '#059669' }, // Emerald
+  { main: '#F59E0B', top: '#FCD34D', side: '#D97706' }, // Amber
+  { main: '#A78BFA', top: '#C4B5FD', side: '#7C3AED' }, // Violet
+  { main: '#FB7185', top: '#FDA4AF', side: '#E11D48' }, // Rose
+  { main: '#2DD4BF', top: '#5EEAD4', side: '#0D9488' }, // Teal
+  { main: '#F97316', top: '#FDBA74', side: '#C2410C' }, // Orange
+  { main: '#E2C899', top: '#F5EFE6', side: '#A8824B' }, // Champagne
+];
+
+function shortLabel(text, max = 12) {
+  const str = String(text || '');
+  return str.length > max ? `${str.slice(0, max - 1)}…` : str;
+}
+
+function niceMax(rawMax) {
+  if (rawMax <= 0) return 4;
+  if (rawMax <= 5) return 5;
+  const pow = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const norm = rawMax / pow;
+  const step = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  return step * pow;
+}
 
 export default function Telemetry3DPrism({
   data = [],
-  title = '3D Spatial Telemetry',
-  subtitle = 'Interactive Three.js cohort distribution',
+  title = 'Cohort Distribution',
+  subtitle = 'Click any bar or legend item to filter',
   valueLabel = 'Records',
   selectedKey = null,
   onSelectBar = null,
   height = 310,
   className = '',
 }) {
-  const mountRef = useRef(null);
-  const yawRef = useRef(0.45);
-  const pitchRef = useRef(0.38);
-  const dragRef = useRef({ active: false, lastX: 0, moved: false });
-  const overlayRefs = useRef(new Map());
+  const [viewMode, setViewMode] = useState('2d'); // '2d' | '3d' | 'table'
+  const [sortDesc, setSortDesc] = useState(false);
+  const [hideZeros, setHideZeros] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [hoveredKey, setHoveredKey] = useState(null);
+  const [internalSelectedKey, setInternalSelectedKey] = useState(null);
 
-  const [viewMode, setViewMode] = useState('3d');
-  const [webglError, setWebglError] = useState(false);
+  const activeKey = selectedKey ?? internalSelectedKey;
 
-  const normalized = useMemo(() => {
-    const items = (Array.isArray(data) ? data : []).slice(0, 7);
-    const maxVal = Math.max(1, ...items.map((d) => Number(d.value) || 0));
-    return items.map((item, idx) => ({
-      key: item.key ?? item.label ?? String(idx),
-      label: String(item.label ?? 'Item'),
-      value: Number(item.value) || 0,
-      ratio: Math.max(0.12, (Number(item.value) || 0) / maxVal),
-      hex: BRONZE_HEX[idx % BRONZE_HEX.length],
-      color: item.color || BRONZE_CSS[idx % BRONZE_CSS.length],
-    }));
+  const cleanTitle = useMemo(
+    () => String(title || '').replace(/^3D\s+/i, '').replace(/Three\.js\s*/gi, ''),
+    [title]
+  );
+  const cleanSubtitle = useMemo(
+    () =>
+      String(subtitle || '')
+        .replace(/Interactive Three\.js isometric volume telemetry/i, 'Real database cohort counts · Hover or click a bar to filter')
+        .replace(/Three\.js\s*/gi, ''),
+    [subtitle]
+  );
+
+  const rawNormalized = useMemo(() => {
+    const items = Array.isArray(data) ? data : [];
+    const total = items.reduce((sum, d) => sum + Math.max(0, Number(d.value) || 0), 0);
+    return items.map((item, idx) => {
+      const value = Math.max(0, Number(item.value) || 0);
+      const pal = HIGH_CONTRAST_PALETTE[idx % HIGH_CONTRAST_PALETTE.length];
+      return {
+        key: item.key ?? item.label ?? String(idx),
+        label: String(item.label ?? 'Item'),
+        value,
+        pct: total > 0 ? Number(((value / total) * 100).toFixed(1)) : 0,
+        color: item.color || pal.main,
+        topColor: pal.top,
+        sideColor: pal.side,
+      };
+    });
   }, [data]);
 
-  useEffect(() => {
-    if (viewMode !== '3d') return;
-    const container = mountRef.current;
-    if (!container) return;
+  const totalValue = useMemo(
+    () => rawNormalized.reduce((sum, item) => sum + item.value, 0),
+    [rawNormalized]
+  );
 
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    } catch {
-      setWebglError(true);
-      return;
+  const displayBars = useMemo(() => {
+    let list = hideZeros ? rawNormalized.filter((d) => d.value > 0) : [...rawNormalized];
+    if (list.length === 0 && rawNormalized.length > 0) list = [...rawNormalized];
+    if (sortDesc) {
+      list.sort((a, b) => b.value - a.value);
     }
+    return list;
+  }, [rawNormalized, hideZeros, sortDesc]);
 
-    const width = Math.max(280, container.clientWidth || 500);
-    const h = height;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, h);
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+  const maxVal = useMemo(() => niceMax(Math.max(0, ...displayBars.map((d) => d.value))), [displayBars]);
 
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, width / h, 0.1, 100);
-    camera.position.set(0, 1.9, 6.2);
-    camera.lookAt(0, 0.55, 0);
+  const activeBar = useMemo(() => {
+    const k = hoveredKey ?? activeKey;
+    if (!k) return null;
+    return displayBars.find((d) => String(d.key) === String(k)) || null;
+  }, [hoveredKey, activeKey, displayBars]);
 
-    scene.add(new THREE.AmbientLight(0xf5efe6, 0.65));
-    const key = new THREE.DirectionalLight(0xe2c899, 1.45);
-    key.position.set(3.5, 6, 4);
-    scene.add(key);
+  const handleSelect = (bar) => {
+    const next = String(activeKey) === String(bar.key) ? null : bar.key;
+    setInternalSelectedKey(next);
+    onSelectBar?.(bar);
+  };
 
-    const group = new THREE.Group();
-    scene.add(group);
+  const resetControls = () => {
+    setSortDesc(false);
+    setHideZeros(false);
+    setZoom(1);
+    setHoveredKey(null);
+    setInternalSelectedKey(null);
+  };
 
-    // Base obsidian plinth
-    const plinthGeom = new THREE.BoxGeometry(5.0, 0.08, 1.8);
-    const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0x1d1916,
-      roughness: 0.7,
-      metalness: 0.25,
-    });
-    const plinth = new THREE.Mesh(plinthGeom, plinthMat);
-    plinth.position.y = -0.04;
-    group.add(plinth);
+  // SVG Layout Metrics
+  const svgW = 540;
+  const svgH = Math.max(250, height - 38);
+  const pad = { top: 28, right: 24, bottom: 52, left: 54 };
+  const plotW = svgW - pad.left - pad.right;
+  const plotH = svgH - pad.top - pad.bottom;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(maxVal * t));
 
-    const count = normalized.length;
-    const span = 3.8;
-    const barMeshes = [];
-    const barGeometries = [];
-
-    normalized.forEach((bar, idx) => {
-      const colH = Math.max(0.26, bar.ratio * 2.15);
-      const geom = new THREE.BoxGeometry(0.46, colH, 0.46);
-      barGeometries.push(geom);
-      const isSelected = selectedKey && String(selectedKey) === String(bar.key);
-      const mat = new THREE.MeshStandardMaterial({
-        color: isSelected ? 0xf5efe6 : bar.hex,
-        emissive: bar.hex,
-        emissiveIntensity: isSelected ? 0.35 : 0.08,
-        roughness: 0.32,
-        metalness: 0.65,
-      });
-      const mesh = new THREE.Mesh(geom, mat);
-      const xPos = count === 1 ? 0 : -span / 2 + (idx / (count - 1)) * span;
-      mesh.position.set(xPos, colH / 2, 0);
-      mesh.userData = { bar, topPos: new THREE.Vector3(xPos, colH + 0.18, 0) };
-      group.add(mesh);
-      barMeshes.push(mesh);
-    });
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    const tmpVec = new THREE.Vector3();
-
-    const updateOverlays = (curW, curH) => {
-      group.updateMatrixWorld();
-      barMeshes.forEach((mesh) => {
-        const { bar, topPos } = mesh.userData;
-        const el = overlayRefs.current.get(String(bar.key));
-        if (!el) return;
-        tmpVec.copy(topPos).applyMatrix4(group.matrixWorld).project(camera);
-        const sx = (tmpVec.x * 0.5 + 0.5) * curW;
-        const sy = (-tmpVec.y * 0.5 + 0.5) * curH;
-        el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
-      });
-    };
-
-    const handleResize = () => {
-      if (!container) return;
-      const w = Math.max(280, container.clientWidth || 500);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    };
-
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handleResize) : null;
-    ro?.observe(container);
-
-    const onDown = (e) => {
-      dragRef.current = { active: true, lastX: e.clientX, moved: false };
-      renderer.domElement.setPointerCapture?.(e.pointerId);
-    };
-
-    const onMove = (e) => {
-      if (!dragRef.current.active) return;
-      const dx = e.clientX - dragRef.current.lastX;
-      if (Math.abs(dx) > 2) dragRef.current.moved = true;
-      yawRef.current = Math.max(-1.2, Math.min(1.2, yawRef.current + dx * 0.008));
-      dragRef.current.lastX = e.clientX;
-    };
-
-    const onUp = (e) => {
-      const moved = dragRef.current.moved;
-      dragRef.current.active = false;
-      if (!moved && onSelectBar) {
-        const rect = renderer.domElement.getBoundingClientRect();
-        pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(barMeshes, false);
-        if (hits.length > 0) onSelectBar(hits[0].object.userData.bar);
-      }
-    };
-
-    const dom = renderer.domElement;
-    dom.addEventListener('pointerdown', onDown);
-    dom.addEventListener('pointermove', onMove);
-    dom.addEventListener('pointerup', onUp);
-
-    let raf = 0;
-    const renderLoop = () => {
-      group.rotation.y += (yawRef.current - group.rotation.y) * 0.14;
-      group.rotation.x += (pitchRef.current - 0.35 - group.rotation.x) * 0.14;
-      const curW = Math.max(280, container.clientWidth || width);
-      renderer.render(scene, camera);
-      updateOverlays(curW, h);
-      raf = window.requestAnimationFrame(renderLoop);
-    };
-    raf = window.requestAnimationFrame(renderLoop);
-
-    return () => {
-      window.cancelAnimationFrame(raf);
-      ro?.disconnect();
-      dom.removeEventListener('pointerdown', onDown);
-      dom.removeEventListener('pointermove', onMove);
-      dom.removeEventListener('pointerup', onUp);
-      plinthGeom.dispose();
-      plinthMat.dispose();
-      barGeometries.forEach((g) => g.dispose());
-      barMeshes.forEach((m) => m.material.dispose());
-      renderer.dispose();
-    };
-  }, [normalized, selectedKey, height, viewMode, onSelectBar]);
+  const count = Math.max(1, displayBars.length);
+  const slotW = plotW / count;
+  const barW = Math.min(48, Math.max(20, slotW * 0.54));
 
   return (
-    <div className={`surface-card overflow-hidden ${className}`}>
+    <div className={`surface-card overflow-hidden flex flex-col ${className}`}>
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[#C9A46B]/14 bg-[#191613]">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-[#C9A46B]" aria-hidden="true" />
-            <h3 className="font-serif-editorial text-lg text-[#F5EFE6]">{title}</h3>
+            <BarChart3 className="w-4 h-4 text-[#C9A46B] shrink-0" aria-hidden="true" />
+            <h3 className="font-serif-editorial text-lg text-[#F5EFE6] truncate">{cleanTitle}</h3>
+            <span className="font-mono-data text-[10px] font-semibold px-2 py-0.5 rounded bg-[#C9A46B]/12 text-[#E2C899] border border-[#C9A46B]/25 shrink-0">
+              Total: {totalValue.toLocaleString()}
+            </span>
           </div>
-          {subtitle && <p className="text-xs text-[#827A6E] mt-0.5">{subtitle}</p>}
+          {cleanSubtitle && <p className="text-xs text-[#827A6E] mt-0.5 truncate">{cleanSubtitle}</p>}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {viewMode === '3d' && !webglError && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {viewMode !== 'table' && (
             <>
               <button
                 type="button"
-                onClick={() => {
-                  yawRef.current = 0.45;
-                  pitchRef.current = 0.38;
-                }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-[#C9A46B]/22 bg-[#141210] text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
+                onClick={() => setSortDesc((s) => !s)}
+                aria-pressed={sortDesc}
+                title="Sort by highest value"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                  sortDesc
+                    ? 'bg-[#C9A46B] text-[#0D0C0B] border-[#C9A46B] font-semibold'
+                    : 'border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6]'
+                }`}
               >
-                Iso
+                <ArrowDownUp className="w-3 h-3" />
+                <span>Sort</span>
               </button>
+
+              {rawNormalized.some((d) => d.value === 0) && rawNormalized.some((d) => d.value > 0) && (
+                <button
+                  type="button"
+                  onClick={() => setHideZeros((h) => !h)}
+                  aria-pressed={hideZeros}
+                  title="Hide categories with 0 records"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                    hideZeros
+                      ? 'bg-[#38BDF8]/20 text-[#7DD3FC] border-[#38BDF8]/50'
+                      : 'border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6]'
+                  }`}
+                >
+                  <Filter className="w-3 h-3" />
+                  <span>Non-Zero</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => {
-                  yawRef.current = 0.02;
-                  pitchRef.current = 0.25;
-                }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-medium border border-[#C9A46B]/22 bg-[#141210] text-[#F5EFE6] hover:border-[#C9A46B]/45 cursor-pointer"
+                onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.15).toFixed(2))))}
+                aria-label="Zoom in chart"
+                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
               >
-                Front
+                <ZoomIn className="w-3.5 h-3.5" />
               </button>
+
               <button
                 type="button"
-                onClick={() => {
-                  yawRef.current = 0.45;
-                  pitchRef.current = 0.38;
-                }}
-                aria-label="Reset 3D angle"
+                onClick={() => setZoom((z) => Math.max(0.85, Number((z - 0.15).toFixed(2))))}
+                aria-label="Zoom out chart"
+                className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={resetControls}
+                aria-label="Reset chart filters and zoom"
+                title="Reset"
                 className="p-1.5 rounded-lg border border-[#C9A46B]/22 bg-[#141210] text-[#B8AFA2] hover:text-[#F5EFE6] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -241,80 +212,84 @@ export default function Telemetry3DPrism({
             </>
           )}
 
-          <button
-            type="button"
-            onClick={() => setViewMode((m) => (m === '3d' ? 'table' : '3d'))}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#C9A46B]/30 bg-[#141210] text-[#E2C899] hover:border-[#C9A46B] cursor-pointer"
-          >
-            {viewMode === '3d' ? (
-              <>
-                <TableIcon className="w-3.5 h-3.5" />
-                <span>Table</span>
-              </>
-            ) : (
-              <>
-                <Box className="w-3.5 h-3.5" />
-                <span>3D</span>
-              </>
-            )}
-          </button>
+          {/* View Mode Switcher: 2D Bar (default) | 3D Prism | Table */}
+          <div className="inline-flex rounded-lg bg-[#141210] p-0.5 border border-[#C9A46B]/25">
+            <button
+              type="button"
+              onClick={() => setViewMode('2d')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                viewMode === '2d' ? 'bg-[#C9A46B] text-[#0D0C0B]' : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <BarChart3 className="w-3 h-3" />
+              <span>2D</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('3d')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                viewMode === '3d' ? 'bg-[#C9A46B] text-[#0D0C0B]' : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <Box className="w-3 h-3" />
+              <span>3D</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                viewMode === 'table' ? 'bg-[#C9A46B] text-[#0D0C0B]' : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
+              }`}
+            >
+              <TableIcon className="w-3 h-3" />
+              <span>Table</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {viewMode === '3d' && !webglError ? (
-        <div className="relative w-full bg-[#0E0D0B] overflow-hidden" style={{ height }}>
-          <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-
-          <div className="absolute inset-0 pointer-events-none">
-            {normalized.map((bar) => (
-              <div
-                key={bar.key}
-                ref={(el) => {
-                  if (el) overlayRefs.current.set(String(bar.key), el);
-                  else overlayRefs.current.delete(String(bar.key));
-                }}
-                className="absolute top-0 left-0 flex flex-col items-center whitespace-nowrap"
-              >
-                <span className="font-mono-data text-[11px] font-semibold text-[#F5EFE6] bg-[#151311]/90 px-1.5 py-0.5 rounded border border-[#C9A46B]/25">
-                  {bar.label}: {bar.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="absolute bottom-2.5 right-3 text-[10px] text-[#827A6E] pointer-events-none">
-            Drag horizontally to orbit · Click column to filter
-          </div>
+      {/* Body */}
+      {displayBars.length === 0 ? (
+        <div
+          className="flex flex-col items-center justify-center p-8 bg-[#0E0D0B] text-center text-xs text-[#827A6E]"
+          style={{ height }}
+        >
+          <BarChart3 className="w-8 h-8 mb-2 opacity-40 text-[#C9A46B]" />
+          <p className="text-sm font-medium text-[#B8AFA2]">No data records available</p>
         </div>
-      ) : (
-        <div className="p-4 max-h-[310px] overflow-auto bg-[#12100E]">
+      ) : viewMode === 'table' ? (
+        <div className="p-4 max-h-[340px] overflow-auto bg-[#12100E]">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-[#C9A46B]/16 text-[#827A6E]">
-                <th className="py-2 px-3 uppercase tracking-wider">Segment</th>
+                <th className="py-2 px-3 uppercase tracking-wider">Category</th>
                 <th className="py-2 px-3 uppercase tracking-wider text-right">{valueLabel}</th>
+                <th className="py-2 px-3 uppercase tracking-wider text-right">Share</th>
                 {onSelectBar && <th className="py-2 px-3 uppercase text-right">Action</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#C9A46B]/10">
-              {normalized.map((item) => (
-                <tr key={item.key}>
-                  <td className="py-2 px-3 font-medium text-[#F5EFE6] flex items-center gap-2">
+              {displayBars.map((item) => (
+                <tr key={item.key} className="hover:bg-[#191613]">
+                  <td className="py-2.5 px-3 font-medium text-[#F5EFE6] flex items-center gap-2">
                     <span
                       className="w-2.5 h-2.5 rounded-sm shrink-0"
                       style={{ backgroundColor: item.color }}
                     />
-                    {item.label}
+                    <span>{item.label}</span>
                   </td>
-                  <td className="py-2 px-3 text-right font-mono-data font-semibold text-[#E2C899]">
+                  <td className="py-2.5 px-3 text-right font-mono-data font-semibold text-[#E2C899]">
                     {item.value.toLocaleString()}
                   </td>
+                  <td className="py-2.5 px-3 text-right font-mono-data text-[#B8AFA2]">
+                    {item.pct}%
+                  </td>
                   {onSelectBar && (
-                    <td className="py-2 px-3 text-right">
+                    <td className="py-2.5 px-3 text-right">
                       <button
                         type="button"
-                        onClick={() => onSelectBar(item)}
-                        className="text-[#C9A46B] font-semibold hover:underline cursor-pointer"
+                        onClick={() => handleSelect(item)}
+                        className="text-[#38BDF8] font-semibold hover:underline cursor-pointer"
                       >
                         Filter
                       </button>
@@ -324,6 +299,267 @@ export default function Telemetry3DPrism({
               ))}
             </tbody>
           </table>
+        </div>
+      ) : (
+        <div className="relative w-full bg-[#0E0D0B] overflow-hidden flex flex-col justify-between">
+          {totalValue === 0 && (
+            <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-[#191613] border border-[#C9A46B]/20 text-[11px] text-[#B8AFA2] flex items-center justify-between">
+              <span>All categories currently have 0 matching records in the database.</span>
+              <span className="font-mono-data text-[#E2C899]">0 total</span>
+            </div>
+          )}
+
+          <div className="w-full overflow-x-auto" style={{ height: svgH }}>
+            <svg
+              viewBox={`0 0 ${svgW} ${svgH}`}
+              preserveAspectRatio="xMidYMid meet"
+              className="w-full h-full"
+              role="img"
+              aria-label={`${cleanTitle} bar chart showing ${displayBars.length} categories totaling ${totalValue} ${valueLabel}`}
+            >
+              <g
+                transform={`translate(${svgW / 2}, ${svgH / 2}) scale(${zoom}) translate(${-svgW / 2}, ${-svgH / 2})`}
+                style={{ transition: 'transform 180ms ease-out' }}
+              >
+                {/* Y-Axis Title */}
+                <text
+                  x={15}
+                  y={pad.top + plotH / 2}
+                  transform={`rotate(-90 15 ${pad.top + plotH / 2})`}
+                  textAnchor="middle"
+                  fill="#827A6E"
+                  fontSize="10"
+                  fontWeight="600"
+                  letterSpacing="0.8"
+                >
+                  {valueLabel.toUpperCase()}
+                </text>
+
+                {/* Horizontal Reference Gridlines & Y-Axis Ticks */}
+                {yTicks.map((tick, idx) => {
+                  const yPos = pad.top + plotH - (tick / maxVal) * plotH;
+                  return (
+                    <g key={`y-${idx}-${tick}`}>
+                      <line
+                        x1={pad.left}
+                        y1={yPos}
+                        x2={svgW - pad.right}
+                        y2={yPos}
+                        stroke={idx === 0 ? 'rgba(201,164,107,0.32)' : 'rgba(201,164,107,0.12)'}
+                        strokeDasharray={idx === 0 ? undefined : '3 3'}
+                      />
+                      <text
+                        x={pad.left - 8}
+                        y={yPos + 3.5}
+                        textAnchor="end"
+                        fill="#827A6E"
+                        fontSize="10"
+                        className="font-mono-data"
+                      >
+                        {tick}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Bars (2D Clean or 3D Isometric Prism) */}
+                {displayBars.map((bar, idx) => {
+                  const cx = pad.left + slotW * idx + slotW / 2;
+                  const bx = cx - barW / 2;
+                  const ratio = maxVal > 0 ? bar.value / maxVal : 0;
+                  const barH = bar.value === 0 ? 0 : Math.max(4, ratio * plotH);
+                  const by = pad.top + plotH - barH;
+                  const isSelected = activeKey && String(activeKey) === String(bar.key);
+                  const isHovered = hoveredKey && String(hoveredKey) === String(bar.key);
+                  const dimmed = (activeKey || hoveredKey) && !isSelected && !isHovered;
+
+                  const depthX = 9;
+                  const depthY = 6;
+
+                  return (
+                    <g
+                      key={bar.key}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${bar.label}: ${bar.value} ${valueLabel} (${bar.pct}%)`}
+                      onMouseEnter={() => setHoveredKey(bar.key)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                      onFocus={() => setHoveredKey(bar.key)}
+                      onBlur={() => setHoveredKey(null)}
+                      onClick={() => handleSelect(bar)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelect(bar);
+                        }
+                      }}
+                      style={{
+                        cursor: 'pointer',
+                        opacity: dimmed ? 0.42 : 1,
+                        transition: 'opacity 160ms ease',
+                      }}
+                    >
+                      {/* Invisible full-slot hit target so 0-value bars are easy to hover/click */}
+                      <rect
+                        x={cx - slotW / 2}
+                        y={pad.top}
+                        width={slotW}
+                        height={plotH + 34}
+                        fill="transparent"
+                      />
+
+                      {barH === 0 ? (
+                        /* Honest 0-baseline marker */
+                        <rect
+                          x={bx}
+                          y={pad.top + plotH - 2}
+                          width={barW}
+                          height={2}
+                          rx={1}
+                          fill={bar.color}
+                          opacity={0.55}
+                        />
+                      ) : viewMode === '3d' ? (
+                        /* Fixed-Angle Isometric 3D Column (accurate height, zero spin) */
+                        <g>
+                          {/* Right 3D extruded face */}
+                          <polygon
+                            points={`${bx + barW},${by} ${bx + barW + depthX},${by - depthY} ${
+                              bx + barW + depthX
+                            },${pad.top + plotH - depthY} ${bx + barW},${pad.top + plotH}`}
+                            fill={bar.sideColor}
+                          />
+                          {/* Top 3D extruded face */}
+                          <polygon
+                            points={`${bx},${by} ${bx + depthX},${by - depthY} ${
+                              bx + barW + depthX
+                            },${by - depthY} ${bx + barW},${by}`}
+                            fill={bar.topColor}
+                          />
+                          {/* Front face */}
+                          <rect
+                            x={bx}
+                            y={by}
+                            width={barW}
+                            height={barH}
+                            fill={bar.color}
+                            stroke={isSelected || isHovered ? '#F5EFE6' : 'none'}
+                            strokeWidth={1.4}
+                          />
+                        </g>
+                      ) : (
+                        /* Crisp 2D Rounded Bar */
+                        <rect
+                          x={bx}
+                          y={by}
+                          width={barW}
+                          height={barH}
+                          rx={6}
+                          fill={bar.color}
+                          stroke={isSelected || isHovered ? '#F5EFE6' : 'none'}
+                          strokeWidth={1.6}
+                        />
+                      )}
+
+                      {/* Direct Value Label above Bar */}
+                      <text
+                        x={viewMode === '3d' && barH > 0 ? cx + depthX / 2 : cx}
+                        y={(viewMode === '3d' && barH > 0 ? by - depthY : by) - 7}
+                        textAnchor="middle"
+                        fill="#F5EFE6"
+                        fontSize="11"
+                        fontWeight="700"
+                        className="font-mono-data"
+                      >
+                        {bar.value}
+                      </text>
+
+                      {/* X-Axis Category Label */}
+                      <text
+                        x={cx}
+                        y={pad.top + plotH + 16}
+                        textAnchor="middle"
+                        fill={isSelected || isHovered ? '#F5EFE6' : '#B8AFA2'}
+                        fontSize="10.5"
+                        fontWeight={isSelected ? '700' : '500'}
+                      >
+                        {shortLabel(bar.label, count > 5 ? 9 : 13)}
+                      </text>
+
+                      {/* Percentage Share Sub-label */}
+                      <text
+                        x={cx}
+                        y={pad.top + plotH + 30}
+                        textAnchor="middle"
+                        fill="#827A6E"
+                        fontSize="9.5"
+                        className="font-mono-data"
+                      >
+                        {bar.pct}%
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* X-Axis Title */}
+                <text
+                  x={pad.left + plotW / 2}
+                  y={svgH - 6}
+                  textAnchor="middle"
+                  fill="#827A6E"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  letterSpacing="0.8"
+                >
+                  CATEGORIES (CLICK BAR TO FILTER)
+                </text>
+              </g>
+            </svg>
+          </div>
+
+          {/* Hover / Active Tooltip Bar */}
+          {activeBar && (
+            <div className="mx-4 mb-3 px-3.5 py-2 rounded-xl border border-[#C9A46B]/30 bg-[#151311] flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="w-2.5 h-2.5 rounded-sm shrink-0"
+                  style={{ backgroundColor: activeBar.color }}
+                />
+                <span className="font-serif-editorial text-sm text-[#F5EFE6] truncate">
+                  {activeBar.label}
+                </span>
+              </div>
+              <div className="font-mono-data text-[#E2C899] font-semibold shrink-0">
+                {activeBar.value.toLocaleString()} {valueLabel.toLowerCase()} ({activeBar.pct}%)
+              </div>
+            </div>
+          )}
+
+          {/* Compact High-Contrast Legend */}
+          <div className="px-4 pb-3 pt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#C9A46B]/10 bg-[#12100E]">
+            {displayBars.map((item) => {
+              const isSelected = activeKey && String(activeKey) === String(item.key);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSelect(item)}
+                  className={`inline-flex items-center gap-1.5 text-[11px] py-0.5 px-1.5 rounded transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#C9A46B]/20 text-[#F5EFE6] font-semibold'
+                      : 'text-[#B8AFA2] hover:text-[#F5EFE6]'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 rounded-sm shrink-0"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span>{item.label}:</span>
+                  <span className="font-mono-data text-[#E2C899]">{item.value}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
