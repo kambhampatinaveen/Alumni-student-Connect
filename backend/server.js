@@ -9,8 +9,10 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   await connectDB();
+  if (process.env.NODE_ENV !== 'production') {
   await seedDatabase(false);
   await syncUsersAndPasswords();
+}
   await applyInactivityCheck();
 
   const server = app.listen(PORT, () => {
