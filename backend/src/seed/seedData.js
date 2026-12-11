@@ -40,6 +40,14 @@ async function seedDatabase(forceReset = false) {
         password: 'Admin@123',
         department: 'Administration',
         designation: 'System Administrator'
+      },
+      {
+        name: 'KIET Admin',
+        email: 'kiet@gmail.com',
+        phone: '9876543212',
+        password: 'kiet123',
+        department: 'Administration',
+        designation: 'Platform Administrator'
       }
     ];
 
